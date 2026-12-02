@@ -713,15 +713,17 @@ const InfiniteCanvasItemComponent: React.FC<InfiniteCanvasItemProps> = ({
 
   // Only apply search dim while idle so focus/intro springs own opacity otherwise
   const idleOpacity = searchDimmed && focusMode === 'idle' ? SEARCH_DIM_OPACITY : 1;
-  // Keep slow opacity transition through the full undim (don't drop duration mid-tween)
+  // Keep slow opacity transition through the full undim (don't drop duration mid-tween).
+  // Skip the timer on mount — every card was scheduling a setState during the intro.
   useEffect(() => {
     if (searchDimmed) {
       setSearchOpacityTween(true);
       return;
     }
+    if (!searchOpacityTween) return;
     const id = window.setTimeout(() => setSearchOpacityTween(false), SEARCH_DIM_OPACITY_DURATION * 1000);
     return () => window.clearTimeout(id);
-  }, [searchDimmed]);
+  }, [searchDimmed, searchOpacityTween]);
   const useSearchOpacityTween = searchDimmed || searchOpacityTween;
 
   const animateState = (() => {

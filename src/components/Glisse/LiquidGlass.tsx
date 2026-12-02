@@ -89,6 +89,9 @@ void main() {
 
 const MAX_OFFSET = 180;
 
+// Same pill size bakes the same field. Header and buttons share one map per size.
+const lensCache = new Map<string, string>();
+
 const chromium = () => {
   if (typeof navigator === 'undefined') return false;
   const brands = (navigator as Navigator & { userAgentData?: { brands: { brand: string }[] } }).userAgentData?.brands;
@@ -204,9 +207,37 @@ const LiquidGlass = (props: LiquidGlassProps) => {
 
   useEffect(() => {
     if (!displace || box.width < 2 || box.height < 2) return;
-    const url = lensMap(box.width, box.height);
-    if (url) setMapUrl(url);
-  }, [displace, box]);
+    const key = `${box.width}x${box.height}`;
+    const cached = lensCache.get(key);
+    if (cached) {
+      setMapUrl(cached);
+      return;
+    }
+    // Shader compile, readPixels, and the PNG encode block the main thread (~30ms cold).
+    // The frost fill is already on screen; bake once the mount commit has painted.
+    let cancelled = false;
+    let idle = 0;
+    let usedTimeout = false;
+    const bake = () => {
+      if (cancelled) return;
+      const url = lensMap(box.width, box.height);
+      if (!url || cancelled) return;
+      lensCache.set(key, url);
+      setMapUrl(url);
+    };
+    if (typeof requestIdleCallback === 'function') {
+      idle = requestIdleCallback(bake, { timeout: 500 });
+    } else {
+      usedTimeout = true;
+      idle = window.setTimeout(bake, 48);
+    }
+    return () => {
+      cancelled = true;
+      if (!idle) return;
+      if (usedTimeout) window.clearTimeout(idle);
+      else cancelIdleCallback(idle);
+    };
+  }, [displace, box.width, box.height]);
 
   useEffect(() => {
     if (mapUrl) mapRef.current?.setAttribute('href', mapUrl);

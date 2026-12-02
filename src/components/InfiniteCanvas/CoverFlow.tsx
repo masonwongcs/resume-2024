@@ -261,14 +261,15 @@ export function CoverFlow({
     setIsMounted(true);
   }, []);
 
-  // Measure before paint so scale/perspective never flash at the scale=1 fallback
+  // ResizeObserver reports size after the browser's own layout. A synchronous
+  // getBoundingClientRect here flushes whatever else the commit just dirtied
+  // (the canvas, on first load). The fan stays at opacity 0 until this lands.
   useLayoutEffect(() => {
     const container = containerRef.current;
     if (!container) return;
     const applyWidth = (width: number) => {
       setContainerWidth((prev) => (Math.abs(prev - width) < 0.5 ? prev : width));
     };
-    applyWidth(container.getBoundingClientRect().width);
     const ro = new ResizeObserver(([entry]) => {
       if (!entry) return;
       applyWidth(entry.contentRect.width);

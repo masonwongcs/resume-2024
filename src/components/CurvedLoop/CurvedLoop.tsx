@@ -150,6 +150,9 @@ const CurvedLoop: FC<CurvedLoopProps> = ({
 
   const ready = spacing > 0;
   const showMarquee = ready || Boolean(persistedState?.current.initialized && persistedState.current.spacing > 0);
+  // The measuring <text> stays out of layout until after first paint. getComputedTextLength
+  // flushes every dirty node in the document, and on a cold load that is the canvas commit.
+  const [measureLive, setMeasureLive] = useState(false);
 
   useEffect(() => {
     persistedStateRef.current = persistedState;
@@ -229,39 +232,78 @@ const CurvedLoop: FC<CurvedLoopProps> = ({
     }
   }, [paused]);
 
-  // Measure with the same class/styles as the visible text so loop seams stay accurate.
-  // Quietly correct on resize — never clear spacing, so no blink.
+  const measureSpacing = () => {
+    const el = measureRef.current;
+    if (!el) return;
+    const next = el.getComputedTextLength();
+    if (next <= 0) return;
+    // Text is already laid out for the length read — record word positions in the same pass
+    // so the spacing commit doesn't walk the string again.
+    const path = pathRef.current;
+    if (path) {
+      windowLayoutRef.current = measureWindowLayout(el, path, textRef.current);
+      windowStartRef.current = -1;
+    } else {
+      windowLayoutRef.current = null;
+    }
+    if (spacingRef.current > 0 && Math.abs(spacingRef.current - next) <= 0.5) {
+      applyOffset(offsetRef.current);
+    }
+    setSpacing((prev) => (Math.abs(prev - next) > 0.5 ? next : prev));
+    const saved = persistedStateRef.current?.current;
+    if (saved) {
+      saved.spacing = next;
+      saved.initialized = true;
+    }
+  };
+  const measureSpacingRef = useRef(measureSpacing);
+  measureSpacingRef.current = measureSpacing;
+
+  // Arm measurement only after the mount commit has painted. A synchronous length read
+  // in this effect flushes the canvas layout inside the React task (cold-load hitch).
   useEffect(() => {
     let cancelled = false;
-
-    const measure = () => {
-      if (cancelled || !measureRef.current) return;
-      const next = measureRef.current.getComputedTextLength();
-      if (next <= 0) return;
-      // Fonts / size may have changed — re-measure word positions (also while paused)
-      windowLayoutRef.current = null;
-      if (spacingRef.current > 0 && Math.abs(spacingRef.current - next) <= 0.5) {
-        applyOffset(offsetRef.current);
-      }
-      setSpacing((prev) => (Math.abs(prev - next) > 0.5 ? next : prev));
-      const saved = persistedStateRef.current?.current;
-      if (saved) {
-        saved.spacing = next;
-        saved.initialized = true;
-      }
+    let raf = 0;
+    let idle = 0;
+    let usedTimeout = false;
+    const arm = () => {
+      if (!cancelled) setMeasureLive(true);
     };
+    raf = requestAnimationFrame(() => {
+      if (typeof requestIdleCallback === 'function') {
+        idle = requestIdleCallback(arm, { timeout: 240 });
+      } else {
+        usedTimeout = true;
+        idle = window.setTimeout(arm, 32);
+      }
+    });
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(raf);
+      if (!idle) return;
+      if (usedTimeout) window.clearTimeout(idle);
+      else cancelIdleCallback(idle);
+    };
+  }, [text, className, fontSize]);
 
-    measure();
-    const raf = requestAnimationFrame(measure);
-    void document.fonts?.ready.then(measure);
+  // Measure with the same class/styles as the visible text so loop seams stay accurate.
+  // Quietly correct on resize — never clear spacing, so no blink.
+  useLayoutEffect(() => {
+    if (!measureLive) return;
+    measureSpacingRef.current();
+  }, [measureLive, text, className, fontSize]);
+
+  useEffect(() => {
+    if (!measureLive) return;
+    let cancelled = false;
+    const run = () => {
+      if (!cancelled) measureSpacingRef.current();
+    };
+    const raf = requestAnimationFrame(run);
+    void document.fonts?.ready.then(run);
 
     const svg = measureRef.current?.ownerSVGElement ?? null;
-    const ro =
-      typeof ResizeObserver !== 'undefined' && svg
-        ? new ResizeObserver(() => {
-            measure();
-          })
-        : null;
+    const ro = typeof ResizeObserver !== 'undefined' && svg ? new ResizeObserver(run) : null;
     if (ro && svg) ro.observe(svg);
 
     return () => {
@@ -269,7 +311,7 @@ const CurvedLoop: FC<CurvedLoopProps> = ({
       cancelAnimationFrame(raf);
       ro?.disconnect();
     };
-  }, [text, className, fontSize]);
+  }, [measureLive, text, className, fontSize]);
 
   useEffect(() => {
     windowLayoutRef.current = null;
@@ -408,7 +450,12 @@ const CurvedLoop: FC<CurvedLoopProps> = ({
           ref={measureRef}
           className={className}
           fontSize={fontSize}
-          style={{ visibility: 'hidden', opacity: 0, pointerEvents: 'none' }}
+          style={{
+            visibility: 'hidden',
+            opacity: 0,
+            pointerEvents: 'none',
+            display: measureLive ? undefined : 'none'
+          }}
           {...{ xmlSpace: 'preserve' }}
         >
           {text}
