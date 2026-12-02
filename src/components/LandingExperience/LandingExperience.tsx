@@ -26,7 +26,7 @@ import {
 } from '@/components/InfiniteCanvas';
 import { Loader } from '@/components/Loader';
 import { isDiscoQuery } from '@/lib/workSearch';
-import { usePortfolioViewStore, useSearchStore } from '@/store';
+import { useHomeStore, usePortfolioViewStore, useSearchStore } from '@/store';
 import { calculateYearDifference } from '@/utils/calculateYearDifference';
 
 import { ReadingPortfolio } from './ReadingPortfolio';
@@ -92,6 +92,15 @@ const LandingExperience = ({ works }: LandingExperienceProps) => {
       setShowRecenter(false);
     }
   }, [hasHydrated, viewMode]);
+
+  // Reading mode never runs the canvas intro. Finish the pill in this render so a
+  // mid-load switch cannot leave it stuck on a partial percent.
+  if (hasHydrated && viewMode !== 'canvas') {
+    const home = useHomeStore.getState();
+    if (!home.loaded || !home.introComplete || home.loadingProgress < 100) {
+      useHomeStore.setState({ loaded: true, loadingProgress: 100, introComplete: true });
+    }
+  }
 
   return (
     <>

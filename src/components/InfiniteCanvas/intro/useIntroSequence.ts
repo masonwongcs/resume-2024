@@ -159,12 +159,15 @@ export const useIntroSequence = ({
   }, [isIntroPlaying, clearPointer, resetAllProximity]);
 
   useEffect(() => {
-    // Replay loader after HMR / remount when the store was already marked loaded
+    // Replay loader after HMR / remount when the store was already marked loaded.
+    // Kept off the reduced-motion effect so that flag resolving doesn't restart a finished load.
     if (useHomeStore.getState().loaded) {
       resetLoading();
       document.body.classList.remove('is-ready');
     }
+  }, [resetLoading]);
 
+  useEffect(() => {
     // Absolute fallback — never leave the loader stuck if intro capture / preload fails
     const timeout = setTimeout(() => {
       if (useHomeStore.getState().loaded) return;

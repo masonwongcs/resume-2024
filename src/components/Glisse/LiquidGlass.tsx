@@ -7,16 +7,31 @@ import {
   useState,
   type ButtonHTMLAttributes,
   type CSSProperties,
+  type HTMLAttributes,
   type ReactNode
 } from 'react';
 
-type LiquidGlassProps = {
-  as?: 'div' | 'button';
+type GlassOwnProps = {
   tone?: 'light' | 'dark';
   children: ReactNode;
   className?: string;
   style?: CSSProperties;
-} & Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'className' | 'style' | 'children'>;
+};
+
+type LiquidGlassDivProps = GlassOwnProps & {
+  as?: 'div';
+} & Omit<HTMLAttributes<HTMLDivElement>, keyof GlassOwnProps | 'as'>;
+
+type LiquidGlassButtonProps = GlassOwnProps & {
+  as: 'button';
+} & Omit<ButtonHTMLAttributes<HTMLButtonElement>, keyof GlassOwnProps | 'as'>;
+
+type LiquidGlassProps = LiquidGlassDivProps | LiquidGlassButtonProps;
+
+const glassRest = <T extends GlassOwnProps & { as?: 'div' | 'button' }>(props: T) => {
+  const { as, tone, children, className, style, ...rest } = props;
+  return { as, tone, children, className, style, rest }.rest;
+};
 
 const VERT = `#version 300 es
 void main() {
@@ -155,9 +170,9 @@ const GLASS_RIM = {
   dark: 'inset 0 1px 0 rgba(255, 255, 255, 0.28), inset 0 0 0 1px rgba(255, 255, 255, 0.16), 0 8px 28px rgba(0, 0, 0, 0.28)'
 };
 
-const LiquidGlass = ({ as = 'div', tone = 'light', children, className, style, ...rest }: LiquidGlassProps) => {
-  const rootRef = useRef<HTMLElement>(null);
-  const Tag = as;
+const LiquidGlass = (props: LiquidGlassProps) => {
+  const { tone = 'light', children, className, style } = props;
+  const rootRef = useRef<HTMLElement | null>(null);
   const mapRef = useRef<SVGFEImageElement>(null);
   const rawId = useId().replace(/:/g, '');
   const filterId = `liquid-glass-${rawId}`;
@@ -201,57 +216,67 @@ const LiquidGlass = ({ as = 'div', tone = 'light', children, className, style, .
   const pad = 96;
   const frost = 'blur(4px) saturate(1.2)';
   const lens = mapUrl ? `url(#${filterId}) blur(8px) saturate(1.02)` : frost;
+  const assignRoot = (node: HTMLElement | null) => {
+    rootRef.current = node;
+  };
+  const surfaceStyle: CSSProperties = {
+    borderRadius: 999,
+    isolation: 'isolate',
+    background: GLASS_FILL[tone],
+    boxShadow: GLASS_RIM[tone],
+    WebkitBackdropFilter: displace ? lens : frost,
+    backdropFilter: displace ? lens : frost,
+    ...style
+  };
+  const lensNode =
+    displace && box.width > 0 ? (
+      <svg aria-hidden="true" width="0" height="0" style={{ position: 'absolute' }}>
+        <filter
+          id={filterId}
+          filterUnits="userSpaceOnUse"
+          primitiveUnits="userSpaceOnUse"
+          x={-pad}
+          y={-pad}
+          width={box.width + pad * 2}
+          height={box.height + pad * 2}
+          colorInterpolationFilters="sRGB"
+        >
+          <feImage
+            ref={mapRef}
+            href={mapUrl ?? undefined}
+            x="0"
+            y="0"
+            width={box.width}
+            height={box.height}
+            preserveAspectRatio="none"
+            result="map"
+          />
+          <feDisplacementMap in="SourceGraphic" in2="map" scale={scale} xChannelSelector="R" yChannelSelector="G" result="neutral" />
+          <feDisplacementMap in="SourceGraphic" in2="map" scale={scale * 1.12} xChannelSelector="R" yChannelSelector="G" result="warpHi" />
+          <feDisplacementMap in="SourceGraphic" in2="map" scale={scale * 0.88} xChannelSelector="R" yChannelSelector="G" result="warpLo" />
+          <feColorMatrix in="warpHi" type="matrix" values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" result="red" />
+          <feColorMatrix in="neutral" type="matrix" values="0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0" result="green" />
+          <feColorMatrix in="warpLo" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0" result="blue" />
+          <feBlend in="red" in2="green" mode="screen" result="rg" />
+          <feBlend in="rg" in2="blue" mode="screen" />
+        </filter>
+      </svg>
+    ) : null;
+
+  if (props.as === 'button') {
+    return (
+      <button ref={assignRoot} {...glassRest(props)} className={className} style={surfaceStyle}>
+        {lensNode}
+        {children}
+      </button>
+    );
+  }
 
   return (
-    <Tag
-      ref={rootRef}
-      className={className}
-      {...rest}
-      style={{
-        borderRadius: 999,
-        isolation: 'isolate',
-        background: GLASS_FILL[tone],
-        boxShadow: GLASS_RIM[tone],
-        WebkitBackdropFilter: displace ? lens : frost,
-        backdropFilter: displace ? lens : frost,
-        ...style
-      }}
-    >
-      {displace && box.width > 0 ? (
-        <svg aria-hidden="true" width="0" height="0" style={{ position: 'absolute' }}>
-          <filter
-            id={filterId}
-            filterUnits="userSpaceOnUse"
-            primitiveUnits="userSpaceOnUse"
-            x={-pad}
-            y={-pad}
-            width={box.width + pad * 2}
-            height={box.height + pad * 2}
-            colorInterpolationFilters="sRGB"
-          >
-            <feImage
-              ref={mapRef}
-              href={mapUrl}
-              x="0"
-              y="0"
-              width={box.width}
-              height={box.height}
-              preserveAspectRatio="none"
-              result="map"
-            />
-            <feDisplacementMap in="SourceGraphic" in2="map" scale={scale} xChannelSelector="R" yChannelSelector="G" result="neutral" />
-            <feDisplacementMap in="SourceGraphic" in2="map" scale={scale * 1.12} xChannelSelector="R" yChannelSelector="G" result="warpHi" />
-            <feDisplacementMap in="SourceGraphic" in2="map" scale={scale * 0.88} xChannelSelector="R" yChannelSelector="G" result="warpLo" />
-            <feColorMatrix in="warpHi" type="matrix" values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" result="red" />
-            <feColorMatrix in="neutral" type="matrix" values="0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0" result="green" />
-            <feColorMatrix in="warpLo" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0" result="blue" />
-            <feBlend in="red" in2="green" mode="screen" result="rg" />
-            <feBlend in="rg" in2="blue" mode="screen" />
-          </filter>
-        </svg>
-      ) : null}
+    <div ref={assignRoot} {...glassRest(props)} className={className} style={surfaceStyle}>
+      {lensNode}
       {children}
-    </Tag>
+    </div>
   );
 };
 

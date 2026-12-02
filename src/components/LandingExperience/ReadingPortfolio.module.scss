@@ -52,11 +52,6 @@
   //border-radius: 10px;
   background: transparent;
   cursor: pointer;
-
-  &:focus-visible {
-    outline: 2px solid var(--text);
-    outline-offset: 4px;
-  }
 }
 
 .imageBackdrop {
@@ -75,6 +70,29 @@
   img {
     object-fit: contain;
     pointer-events: none;
+  }
+}
+
+.paper {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  color: var(--text);
+}
+
+.imageHit {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--text);
+    outline-offset: 4px;
   }
 }
 

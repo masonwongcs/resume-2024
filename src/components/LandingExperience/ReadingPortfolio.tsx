@@ -2,12 +2,13 @@
 
 import styles from './ReadingPortfolio.module.scss';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import Image from 'next/image';
 
 import { OptionWheel } from '@/components/OptionWheel';
+import { PaperCrumple } from '@/components/PaperCrumple';
 import { useWorkStore } from '@/store';
 
 import type { PortfolioWork } from './LandingExperience';
@@ -37,10 +38,35 @@ interface ProjectImageSlideProps {
   work: PortfolioWork;
   reduceMotion: boolean | null;
   priority?: boolean;
+  live?: boolean;
+  onOpen: () => void;
 }
 
-const ProjectImageSlide = ({ work, reduceMotion, priority = false }: ProjectImageSlideProps) => {
+const isGif = (src: string) => /\.gif(?:$|\?)/i.test(src);
+
+const ProjectImageSlide = ({ work, reduceMotion, priority = false, live = false, onOpen }: ProjectImageSlideProps) => {
   const imageSource = getImageSource(work);
+  const animated = isGif(imageSource);
+  const [ratio, setRatio] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (reduceMotion || animated) return;
+    let cancelled = false;
+    const img = new window.Image();
+    img.onload = () => {
+      if (cancelled || !img.naturalWidth || !img.naturalHeight) return;
+      setRatio(img.naturalWidth / img.naturalHeight);
+    };
+    img.src = imageSource;
+    return () => {
+      cancelled = true;
+    };
+  }, [animated, imageSource, reduceMotion]);
+
+  const usePaper = live && !reduceMotion && !animated && ratio != null;
+  const longSide = 1200;
+  const paperWidth = ratio != null && ratio >= 1 ? longSide : Math.round(longSide * (ratio ?? 1));
+  const paperHeight = ratio != null && ratio >= 1 ? Math.round(longSide / ratio) : longSide;
 
   return (
     <motion.div
@@ -50,7 +76,34 @@ const ProjectImageSlide = ({ work, reduceMotion, priority = false }: ProjectImag
       exit={{ opacity: 0 }}
       transition={reduceMotion ? { duration: 0 } : fadeTransition}
     >
-      <Image src={imageSource} alt={`${work.name} project preview`} fill priority={priority} sizes="60vw" />
+      {usePaper ? (
+        <PaperCrumple
+          src={imageSource}
+          alt={`Open ${work.name} project details`}
+          imageFit="contain"
+          scaleToFit
+          width={paperWidth}
+          height={paperHeight}
+          paperColor="#fffef0"
+          releaseBehavior="restore"
+          detail={40}
+          shadow={false}
+          pixelRatio={1.25}
+          onActivate={onOpen}
+          className={styles.paper}
+          style={{ height: '100%' }}
+        />
+      ) : (
+        <>
+          <Image src={imageSource} alt="" fill priority={priority} sizes="60vw" />
+          <button
+            type="button"
+            className={styles.imageHit}
+            aria-label={`Open ${work.name} project details`}
+            onClick={onOpen}
+          />
+        </>
+      )}
     </motion.div>
   );
 };
@@ -58,7 +111,10 @@ const ProjectImageSlide = ({ work, reduceMotion, priority = false }: ProjectImag
 const ReadingPortfolio = ({ works }: ReadingPortfolioProps) => {
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [isMobile, setIsMobile] = useState(false);
+  const [paperLive, setPaperLive] = useState(false);
   const visualPanelRef = useRef<HTMLDivElement>(null);
+  const experienceRef = useRef<HTMLElement>(null);
+  const paperTimerRef = useRef(0);
   const reduceMotion = useReducedMotion();
   const setSelectedWork = useWorkStore((state) => state.setSelectedWork);
   const sortedWorks = useMemo(() => [...works].sort((a, b) => a.name.localeCompare(b.name)), [works]);
@@ -74,6 +130,12 @@ const ReadingPortfolio = ({ works }: ReadingPortfolioProps) => {
     openFlyout(work);
   };
 
+  const suspendPaper = useCallback(() => {
+    setPaperLive(false);
+    window.clearTimeout(paperTimerRef.current);
+    paperTimerRef.current = window.setTimeout(() => setPaperLive(true), 320);
+  }, []);
+
   useEffect(() => {
     const media = window.matchMedia('(max-width: 767px)');
     const update = () => setIsMobile(media.matches);
@@ -81,6 +143,19 @@ const ReadingPortfolio = ({ works }: ReadingPortfolioProps) => {
     media.addEventListener('change', update);
     return () => media.removeEventListener('change', update);
   }, []);
+
+  useEffect(() => {
+    if (reduceMotion) return;
+    const root = experienceRef.current;
+    if (!root) return;
+
+    paperTimerRef.current = window.setTimeout(() => setPaperLive(true), 320);
+    root.addEventListener('wheel', suspendPaper, { passive: true });
+    return () => {
+      window.clearTimeout(paperTimerRef.current);
+      root.removeEventListener('wheel', suspendPaper);
+    };
+  }, [reduceMotion, suspendPaper]);
 
   useEffect(() => {
     sortedWorks.forEach((work, index) => {
@@ -93,13 +168,16 @@ const ReadingPortfolio = ({ works }: ReadingPortfolioProps) => {
   if (!selectedWork) return null;
 
   return (
-    <section className={styles.experience} aria-label="Reading portfolio">
+    <section ref={experienceRef} className={styles.experience} aria-label="Reading portfolio">
       <div className={styles.wheelPanel}>
         <div className={styles.wheelFrame}>
           <OptionWheel
             items={sortedWorks.map((work) => work.name)}
             defaultSelected={0}
-            onChange={setSelectedIndex}
+            onChange={(index) => {
+              suspendPaper();
+              setSelectedIndex(index);
+            }}
             onItemClick={handleItemClick}
             textColor="var(--wheel-text)"
             activeColor="var(--wheel-active)"
@@ -116,11 +194,12 @@ const ReadingPortfolio = ({ works }: ReadingPortfolioProps) => {
       </div>
 
       <div ref={visualPanelRef} className={styles.visualPanel}>
-        <button
-          type="button"
+        <div
           className={styles.imageStage}
-          aria-label={`Open ${selectedWork.name} project details`}
-          onClick={() => openFlyout(selectedWork)}
+          onClick={(event) => {
+            if ((event.target as HTMLElement).closest('[data-paper-hit], button')) return;
+            openFlyout(selectedWork);
+          }}
         >
           <div className={styles.imageBackdrop} aria-hidden />
           <AnimatePresence initial={false}>
@@ -129,9 +208,11 @@ const ReadingPortfolio = ({ works }: ReadingPortfolioProps) => {
               work={selectedWork}
               reduceMotion={reduceMotion}
               priority={selectedIndex === 0}
+              live={paperLive}
+              onOpen={() => openFlyout(selectedWork)}
             />
           </AnimatePresence>
-        </button>
+        </div>
       </div>
     </section>
   );
