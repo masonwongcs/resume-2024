@@ -11,6 +11,7 @@ import { usePathname } from 'next/navigation';
 
 import { Background, Blob } from '@/components/Background';
 import { FlyoutCSR, InfiniteCanvasCSR } from '@/components/ClientDynamicComponent';
+import { LiquidGlass } from '@/components/Glisse';
 import { Header } from '@/components/Header';
 import {
   type CanvasFocusBridge,
@@ -138,14 +139,16 @@ const LandingExperience = ({ works }: LandingExperienceProps) => {
                     exit={{ opacity: 0, y: 8, x: '-50%' }}
                     transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
                   >
-                    <button
+                    <LiquidGlass
+                      as="button"
+                      tone="dark"
                       type="button"
                       className={styles.recenterButton}
                       aria-label="Back to start"
                       onClick={() => recenterActionRef.current?.()}
                     >
                       Back to start
-                    </button>
+                    </LiquidGlass>
                   </motion.div>
                 ) : null}
               </AnimatePresence>

@@ -511,25 +511,18 @@
   height: 2.5rem;
   margin: 0;
   padding: 0;
-  border: 1px solid rgba(255, 255, 255, 0.28);
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.28);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  border: 0;
   transform: translate(-50%, -50%);
   cursor: pointer;
   display: grid;
   place-items: center;
   pointer-events: auto;
   opacity: 0;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
   transition:
     opacity 0.18s ease,
-    transform 0.18s ease,
-    background 0.18s ease;
+    transform 0.18s ease;
 
   &:hover {
-    background: rgba(255, 255, 255, 0.4);
     transform: translate(-50%, -50%) scale(1.05);
   }
 

@@ -26,9 +26,7 @@
   pointer-events: auto;
   margin: 0;
   padding: 12px 18px;
-  border: 1px solid rgba(255, 255, 255, 0.28);
-  border-radius: 999px;
-  background: rgba(0, 0, 0, 0.88);
+  border: 0;
   color: #fff;
   font-family: var(--font-futura), sans-serif;
   font-size: 13px;
@@ -40,11 +38,4 @@
   user-select: none;
   -webkit-tap-highlight-color: transparent;
 
-  @media (hover: hover) and (pointer: fine) {
-    transition: background-color 180ms var(--material-cubic-bezier);
-
-    &:hover {
-      background: #000;
-    }
-  }
 }

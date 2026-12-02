@@ -17,6 +17,8 @@ import { createPortal } from 'react-dom';
 import cx from 'classnames';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 
+import { LiquidGlass } from '@/components/Glisse';
+
 import { CoverFlow } from './CoverFlow';
 import { CustomCard } from './CustomCard';
 import { HandAnnotation } from './HandAnnotation';
@@ -401,7 +403,9 @@ const VinylPlayerBody = ({
               </AnimatePresence>
               <div className={styles.lofiVinylHole} aria-hidden />
             </motion.div>
-            <button
+            <LiquidGlass
+              as="button"
+              tone="dark"
               type="button"
               className={styles.lofiPlay}
               aria-label={playing ? 'Pause preview' : 'Play preview'}
@@ -412,7 +416,7 @@ const VinylPlayerBody = ({
               ) : (
                 <span className={styles.lofiPlayIcon} aria-hidden />
               )}
-            </button>
+            </LiquidGlass>
           </motion.div>
 
           <div className={styles.lofiSleeve}>

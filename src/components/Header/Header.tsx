@@ -10,7 +10,7 @@ import { Drawer } from 'vaul';
 import { useWebHaptics } from 'web-haptics/react';
 
 import { INFO } from '@/components/Contact/Contact.fixture';
-import GlassSurface from '@/components/GlassSurface/GlassSurface';
+import { HeaderBar } from '@/components/Glisse';
 import { BASE_URL } from '@/lib/site';
 import { useHomeStore, usePortfolioViewStore, useSearchStore, useWorkStore } from '@/store';
 
@@ -56,7 +56,7 @@ const Header = () => {
   const clearSearch = useSearchStore((state) => state.clear);
 
   // Drag progress is kept in a ref (not state) so dragging the drawer doesn't
-  // re-render Header / the expensive GlassSurface subtree on every frame.
+  // re-render Header / the glass bar on every frame.
   const percentageRef = useRef(0);
   const rafRef = useRef<number | null>(null);
   const pendingOpenAnimationRef = useRef(false);
@@ -299,12 +299,11 @@ const Header = () => {
         disablePreventScroll
         noBodyStyles
       >
-        <GlassSurface
+        <HeaderBar
           className={cx(styles.headerWrapper, {
             [styles.hidden]: isOpen || canvasFocused || !introComplete,
             [styles.searchExpanded]: searchOpen
           })}
-          borderRadius={50}
           style={isDragging ? { transition: 'none' } : undefined}
         >
           {/*<img className={styles.logo} src="/apple-touch-icon.png" alt="I'm Mason" />*/}
@@ -375,7 +374,7 @@ const Header = () => {
               />
             </div>
           </div>
-        </GlassSurface>
+        </HeaderBar>
 
         {(shouldMountDrawer || isOpen) && (
           <Drawer.Portal>

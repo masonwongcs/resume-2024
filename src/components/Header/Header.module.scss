@@ -17,13 +17,15 @@ $lightGrey: rgba(129, 129, 129, 0.4);
     width: 50vw;
     min-width: 400px;
     max-width: 500px;
-    overflow: hidden;
     display: flex;
     align-items: center;
     gap: 8px;
     pointer-events: all;
     opacity: 1;
-    transition: all 300ms var(--material-cubic-bezier);
+    transition:
+      transform 300ms var(--material-cubic-bezier),
+      max-width 300ms var(--material-cubic-bezier),
+      opacity 300ms var(--material-cubic-bezier);
 
     &.frosted {
       background: rgba(255, 255, 255, 0.01);
