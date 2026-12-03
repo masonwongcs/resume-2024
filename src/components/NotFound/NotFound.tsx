@@ -35,7 +35,13 @@ type Toss = {
   oy: number;
   image: string;
   points: number;
+  vx: number;
+  vy: number;
+  flight: number;
 };
+
+const TOSS_GRAVITY = 2600;
+const TOSS_CARRY = 0.62;
 
 type BinSpot = { left: number; top: number };
 
@@ -61,13 +67,24 @@ const writeScore = (score: number) => {
   }
 };
 
+const BIN_BODY = 'M18 34h60L69 90Q48 108 27 90Z';
+
 const Bin = () => (
-  <svg className={styles.binSvg} viewBox="0 0 72 88" aria-hidden="true">
-    <path d="M14 24h44l-5.5 56h-33L14 24z" fill="#242424" />
-    <path d="M27 30l-1.4 44M36 30v46M45 30l1.4 44" stroke="#fffef0" strokeOpacity="0.22" strokeWidth="1.5" fill="none" />
-    <rect x="8" y="16" width="56" height="8" rx="2" fill="#141414" />
-    <ellipse cx="36" cy="16" rx="24" ry="6" fill="#0e0e0e" />
-    <ellipse cx="36" cy="15" rx="15" ry="2.6" fill="#3a3a3a" />
+  <svg className={styles.binSvg} viewBox="0 0 96 118" aria-hidden="true">
+    <defs>
+      <clipPath id="bin-right-shade">
+        <rect x="48" y="0" width="48" height="118" />
+      </clipPath>
+    </defs>
+    <ellipse cx="48" cy="104" rx="26" ry="4" fill="#333333" opacity="0.16" />
+    <path d={BIN_BODY} fill="#1a1a1a" />
+    <path d={BIN_BODY} fill="#2c2c2c" clipPath="url(#bin-right-shade)" />
+    <path d="M30 46l2.4 36M48 44v40M66 46l-2.4 36" stroke="#fffef0" strokeOpacity="0.16" strokeWidth="1.35" fill="none" />
+    <ellipse cx="48" cy="36" rx="34" ry="10" fill="#0c0c0c" />
+    <ellipse cx="48" cy="33" rx="33" ry="9.2" fill="#2a2a2a" />
+    <ellipse cx="48" cy="32.2" rx="29" ry="7.4" fill="#141414" />
+    <ellipse cx="48" cy="31.4" rx="21" ry="4.8" fill="#070707" />
+    <path d="M22 33.5c6 5 16 7.2 26 7.2s20-2.2 26-7.2" stroke="#4a4a4a" strokeOpacity="0.55" strokeWidth="1.25" fill="none" />
   </svg>
 );
 const SHEET_STEP = 118;
@@ -166,15 +183,20 @@ const TossFlight = ({ toss, onDone }: { toss: Toss; onDone: () => void }) => {
     if (!el) return;
     let frame = 0;
     const start = performance.now();
-    const duration = 560;
-    const lift = Math.min(42, Math.hypot(toss.dx, toss.dy) * 0.16);
+    const flight = Math.max(0.16, toss.flight);
     const tick = (now: number) => {
-      const t = Math.min(1, (now - start) / duration);
-      const p = 1 - (1 - t) ** 3;
-      const arc = Math.sin(Math.PI * t) * lift;
-      const scale = 1 - 0.86 * p;
-      el.style.transform = `translate3d(${toss.dx * p}px, ${toss.dy * p - arc}px, 0) scale(${scale})`;
-      if (t < 1) frame = requestAnimationFrame(tick);
+      const t = Math.min(flight, (now - start) / 1000);
+      const x = toss.vx * t;
+      const y = toss.vy * t + 0.5 * TOSS_GRAVITY * t * t;
+      const flown = Math.hypot(x, y);
+      let scale = Math.max(0.7, 1 / (1 + flown / 1400));
+      const approach = t / flight;
+      if (approach > 0.55) {
+        const sink = (approach - 0.55) / 0.45;
+        scale *= 1 - 0.62 * sink;
+      }
+      el.style.transform = `translate3d(${x}px, ${y}px, 0) scale(${scale})`;
+      if (t < flight) frame = requestAnimationFrame(tick);
       else doneRef.current();
     };
     frame = requestAnimationFrame(tick);
@@ -208,6 +230,7 @@ const CrumpleCode = () => {
   const busy = useRef(false);
   const tossTimer = useRef(0);
   const lingerTimer = useRef(0);
+  const spotTimer = useRef(0);
   const [src, setSrc] = useState<string | null>(null);
   const [score, setScore] = useState(0);
   const [round, setRound] = useState(0);
@@ -215,11 +238,11 @@ const CrumpleCode = () => {
   const [ball, setBall] = useState<Toss | null>(null);
   const [floater, setFloater] = useState<{ id: number; points: number } | null>(null);
   const [hot, setHot] = useState(false);
-  const [phase, setPhase] = useState<PaperCrumpleState>('flat');
   const [linger, setLinger] = useState(false);
+  const [readyBin, setReadyBin] = useState(false);
   const [spot, setSpot] = useState<BinSpot>({ left: 58, top: 46 });
   const [restWidth, setRestWidth] = useState(0);
-  const binVisible = phase === 'holding' || phase === 'crumpled' || ball !== null || linger;
+  const binVisible = readyBin || linger || ball !== null;
 
   useEffect(() => {
     const node = frameRef.current;
@@ -238,6 +261,7 @@ const CrumpleCode = () => {
     return () => {
       window.clearTimeout(tossTimer.current);
       window.clearTimeout(lingerTimer.current);
+      window.clearTimeout(spotTimer.current);
     };
   }, []);
 
@@ -252,19 +276,48 @@ const CrumpleCode = () => {
     if (!bin || info.crumple < 0.22) return null;
     const rect = bin.getBoundingClientRect();
     const mouthX = rect.left + rect.width / 2;
-    const mouthY = rect.top + rect.height * 0.2;
-    const dx = mouthX - info.clientX;
-    const dy = mouthY - info.clientY;
-    const dist = Math.hypot(dx, dy) || 1;
-    const speed = Math.hypot(info.velocityX, info.velocityY);
-    const toward = (info.velocityX * dx + info.velocityY * dy) / dist;
-    const overBin =
-      info.clientX >= rect.left + rect.width * 0.12 &&
-      info.clientX <= rect.right - rect.width * 0.12 &&
-      info.clientY >= rect.top - 36 &&
-      info.clientY <= rect.top + rect.height * 0.38;
-    const aimed = speed >= 340 && toward >= speed * 0.5 && dist < 980;
-    if (!overBin && !aimed) return null;
+    const mouthY = rect.top + rect.height * 0.27;
+    const originX = info.paperX;
+    const originY = info.paperY;
+    const toX = mouthX - originX;
+    const toY = mouthY - originY;
+    const flick = Math.hypot(info.velocityX, info.velocityY);
+    let vx = info.velocityX * TOSS_CARRY;
+    let vy = info.velocityY * TOSS_CARRY;
+    const speed = Math.hypot(vx, vy);
+    const dist = Math.hypot(toX, toY) || 1;
+    const align = speed > 0 ? (vx * toX + vy * toY) / (speed * dist) : 0;
+    const mouthHalf = Math.max(52, rect.width * 0.95);
+    const overMouth =
+      originX >= rect.left - 16 &&
+      originX <= rect.right + 16 &&
+      originY >= rect.top - 36 &&
+      originY <= rect.top + rect.height * 0.62;
+    let impact = 0;
+    if (!overMouth && speed >= 140 && align > 0) {
+      let prevY = originY;
+      for (let t = 1 / 90; t <= 0.9; t += 1 / 90) {
+        const x = originX + vx * t;
+        const y = originY + vy * t + 0.5 * TOSS_GRAVITY * t * t;
+        const overOpening = Math.abs(x - mouthX) <= mouthHalf;
+        const crossedLip = prevY <= mouthY + 28 && y >= mouthY - 20 && overOpening;
+        const nearOpening = Math.hypot(x - mouthX, y - mouthY) <= mouthHalf;
+        if (crossedLip || nearOpening) {
+          impact = t;
+          break;
+        }
+        prevY = y;
+        if (y > mouthY + 320) break;
+      }
+    }
+    const towardBin = speed >= 140 && align > 0.28;
+    if (!overMouth && !impact && !towardBin) return null;
+    if (!(overMouth && !towardBin)) {
+      const flight = Math.min(1.05, Math.max(0.64, dist / Math.max(speed, 300)));
+      vx = toX / flight;
+      vy = (toY - 0.5 * TOSS_GRAVITY * flight * flight) / flight;
+      impact = flight;
+    }
     const fromX = info.sheetLeft ?? info.paperX;
     const fromY = info.sheetTop ?? info.paperY;
     const width = info.sheetWidth ?? 0;
@@ -281,11 +334,15 @@ const CrumpleCode = () => {
       image: info.sheetImage ?? '',
       dx: mouthX - paperX,
       dy: mouthY - paperY,
-      points: speed >= 1500 ? 3 : speed >= 700 ? 2 : 1
+      points: flick >= 1500 ? 3 : flick >= 700 ? 2 : 1,
+      vx,
+      vy,
+      flight: overMouth && !impact ? 0.22 : impact
     };
   };
 
   const onHold = (info: PaperCrumpleReleaseInfo) => {
+    if (info.crumple >= 0.22) setReadyBin(true);
     const next = shotAtBin(info) !== null;
     setHot((value) => (value === next ? value : next));
   };
@@ -302,18 +359,23 @@ const CrumpleCode = () => {
     setPop((value) => value + 1);
     setFloater({ id: current.id, points: current.points });
     setBall(null);
-    setRound((value) => value + 1);
-    setPhase('flat');
+    setReadyBin(false);
     setLinger(true);
     window.clearTimeout(lingerTimer.current);
-    lingerTimer.current = window.setTimeout(() => setLinger(false), 720);
-    busy.current = false;
+    window.clearTimeout(spotTimer.current);
+    lingerTimer.current = window.setTimeout(() => {
+      setLinger(false);
+      spotTimer.current = window.setTimeout(() => {
+        setSpot(randomSpot());
+        setRound((value) => value + 1);
+        busy.current = false;
+      }, 340);
+    }, 720);
   };
 
   const onStateChange = (state: PaperCrumpleState) => {
     if (busy.current) return;
-    if (state === 'holding') setSpot(randomSpot());
-    setPhase(state);
+    if (state === 'crumpled') setReadyBin(true);
   };
 
   const onRelease = (info: PaperCrumpleReleaseInfo) => {
@@ -333,12 +395,15 @@ const CrumpleCode = () => {
       ox: shotAim.ox,
       oy: shotAim.oy,
       image: shotAim.image,
-      points: shotAim.points
+      points: shotAim.points,
+      vx: shotAim.vx,
+      vy: shotAim.vy,
+      flight: shotAim.flight
     };
     busy.current = true;
     ballRef.current = shot;
     setBall(shot);
-    tossTimer.current = window.setTimeout(land, 780);
+    tossTimer.current = window.setTimeout(land, 1400);
     return true;
   };
 
@@ -389,7 +454,7 @@ const CrumpleCode = () => {
             detail={42}
             pixelRatio={1.5}
             restWidth={restWidth}
-            releaseBehavior="restore"
+            releaseBehavior="stay"
             onRelease={onRelease}
             onHold={onHold}
             onStateChange={onStateChange}

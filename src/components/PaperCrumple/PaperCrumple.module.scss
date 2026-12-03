@@ -6,6 +6,15 @@
 
   &[data-tossed='true'] {
     visibility: hidden;
+    pointer-events: none;
+  }
+
+  &[data-status='loading'],
+  &[data-status='error'] {
+    .canvas,
+    .hit {
+      visibility: hidden;
+    }
   }
 }
 
@@ -28,6 +37,10 @@
   height: var(--pc-image-height, 72%);
   pointer-events: none;
   user-select: none;
+}
+
+.root:not([data-sized='true']) .fallback {
+  visibility: hidden;
 }
 
 .hit {

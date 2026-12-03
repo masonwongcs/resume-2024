@@ -2,11 +2,12 @@
 
 import styles from './PaperCrumple.module.scss';
 
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 
 import * as THREE from 'three';
 
 export type PaperCrumpleState = 'flat' | 'holding' | 'crumpled' | 'creased';
+/** `stay` keeps a sheet crumpled once it passes the lock, instead of unfolding on release. */
 export type PaperCrumpleRelease = 'stay' | 'restore' | 'creased';
 
 export interface PaperCrumpleReleaseInfo {
@@ -109,10 +110,7 @@ function sheetPixelScale(
       Math.min(1, Math.max(1, viewportWidth - 48) / paperWidth, Math.max(1, viewportHeight - 48) / paperHeight)
     );
   }
-  const pad = 12;
-  const availW = Math.max(1, viewportWidth - pad * 2);
-  const availH = Math.max(1, viewportHeight - pad * 2);
-  return Math.min(availW, (availH * paperWidth) / paperHeight);
+  return Math.min(Math.max(1, viewportWidth), (Math.max(1, viewportHeight) * paperWidth) / paperHeight);
 }
 
 function advance(s: Spring, dt: number, duration: number, instant: boolean) {
@@ -461,7 +459,8 @@ const PaperCrumple = ({
     const initialWidth = Math.max(1, finite(width, 320));
     const initialHeight = Math.max(1, finite(height, 400));
     const initialScale =
-      sheetPixelScale(initialRect.width, initialRect.height, initialWidth, initialHeight, scaleToFit) / initialWidth;
+      sheetPixelScale(initialRect.width, initialRect.height, initialWidth, initialHeight, scaleToFit, restWidth) /
+      initialWidth;
     root.style.setProperty('--pc-image-width', `${initialWidth * initialScale}px`);
     root.style.setProperty('--pc-image-height', `${initialHeight * initialScale}px`);
     let renderer: THREE.WebGLRenderer;
@@ -674,11 +673,18 @@ const PaperCrumple = ({
       lastY = 0,
       lastMove = 0;
     let speedX = 0,
-      speedY = 0;
+      speedY = 0,
+      glideX = 0,
+      glideY = 0,
+      flightScale = 1,
+      flightFromX = 0,
+      flightFromY = 0;
+    let grounded = false;
     let held = false,
       keyboard = false,
       pointerId: number | null = null;
     let peak = 0,
+      shapeLocked = false,
       disposed = false,
       ready = false,
       inView = true,
@@ -805,9 +811,12 @@ const PaperCrumple = ({
       for (const s of springs)
         moving = advance(s, dt, s === amount || s === memory ? duration : 0.42, reduceMotion || keyboard) || moving;
       peak = Math.max(peak, amount.value);
+      if (opts.releaseBehavior === 'stay' && peak >= 0.22) shapeLocked = true;
       deform();
       sheet.rotation.set(tiltX.value, tiltY.value, baseRotation);
+      if (root!.dataset.tossed === 'true') held = false;
       if (held && !keyboard && opts.draggable) {
+        glideX = glideY = 0;
         const attribute = geometry.attributes.position;
         anchor.set(0, 0, 0);
         for (let i = 0; i < 3; i++) {
@@ -822,7 +831,47 @@ const PaperCrumple = ({
           posY.value = posY.target = world.y - anchor.y;
           posX.velocity = posY.velocity = 0;
         }
+      } else if (glideX || glideY) {
+        const bounds = geometry.boundingBox;
+        const spanX = bounds ? bounds.max.x - bounds.min.x : 1;
+        const spanY = bounds ? bounds.max.y - bounds.min.y : aspect;
+        const halfWidth =
+          ((Math.abs(Math.cos(baseRotation)) * spanX + Math.abs(Math.sin(baseRotation)) * spanY) * scale) / 2;
+        const halfHeight =
+          ((Math.abs(Math.sin(baseRotation)) * spanX + Math.abs(Math.cos(baseRotation)) * spanY) * scale) / 2;
+        const limitX = Math.min(
+          Math.max(0, finite(opts.dragRadius, 180)),
+          Math.max(0, viewportWidth / 2 - halfWidth - 16)
+        );
+        const limitY = Math.min(
+          Math.max(0, finite(opts.dragRadius, 180)),
+          Math.max(0, viewportHeight / 2 - halfHeight - 16)
+        );
+        if (!grounded) glideY -= 2600 * dt;
+        glideX *= Math.exp(-1.6 * dt);
+        const unclampedX = posX.value + glideX * dt;
+        const unclampedY = posY.value + glideY * dt;
+        const nextX = clamp(unclampedX, -limitX, limitX);
+        const nextY = clamp(unclampedY, -limitY, limitY);
+        if (nextX !== unclampedX) glideX = 0;
+        if (nextY !== unclampedY) {
+          glideY = 0;
+          if (unclampedY < nextY) grounded = true;
+        }
+        posX.value = nextX;
+        posY.value = nextY;
+        const rise = Math.max(0, posY.value - flightFromY);
+        flightScale = clamp(1 - rise / 820, 0.84, 1);
+        if (Math.hypot(glideX, glideY) < 48) {
+          glideX = glideY = 0;
+          flightScale = 1;
+        }
+        posX.target = posX.value;
+        posY.target = posY.value;
+        posX.velocity = posY.velocity = 0;
+        moving = true;
       }
+      sheet.scale.setScalar(scale * flightScale);
       sheet.position.set(posX.value, posY.value, 0);
       sheet.updateMatrixWorld(true);
       const shadowBounds = geometry.boundingBox;
@@ -861,7 +910,7 @@ const PaperCrumple = ({
         scaleToFit,
         options.current.restWidth
       );
-      sheet.scale.setScalar(scale);
+      sheet.scale.setScalar(scale * flightScale);
       camera.aspect = viewportWidth / viewportHeight;
       camera.position.z = viewportHeight / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
       camera.updateProjectionMatrix();
@@ -880,6 +929,7 @@ const PaperCrumple = ({
       floor.scale.set(viewportWidth * 4, viewportHeight * 4, 1);
       root!.style.setProperty('--pc-image-width', `${scale}px`);
       root!.style.setProperty('--pc-image-height', `${scale * aspect}px`);
+      root!.dataset.sized = 'true';
       if (!held) {
         const limitX = Math.max(0, (viewportWidth - scale) / 2 - 16);
         const limitY = Math.max(0, (viewportHeight - scale * aspect) / 2 - 16);
@@ -897,7 +947,7 @@ const PaperCrumple = ({
       renderer.render(scene, camera);
     }
 
-    function captureSheet() {
+    function captureSheet(region: DOMRect | null) {
       draw();
       const gl = renderer.getContext();
       const width = gl.drawingBufferWidth;
@@ -927,7 +977,35 @@ const PaperCrumple = ({
         image.data.set(row, y * stride);
       }
       context.putImageData(image, 0, 0);
-      return copy.toDataURL('image/png');
+      const view = canvas!.getBoundingClientRect();
+      if (!region || region.width < 2 || region.height < 2 || view.width < 2 || view.height < 2) {
+        return copy.toDataURL('image/png');
+      }
+      const ratioX = width / view.width;
+      const ratioY = height / view.height;
+      const x = Math.max(0, Math.min(width - 1, Math.round((region.left - view.left) * ratioX)));
+      const y = Math.max(0, Math.min(height - 1, Math.round((region.top - view.top) * ratioY)));
+      const cropWidth = Math.max(1, Math.min(width - x, Math.round(region.width * ratioX)));
+      const cropHeight = Math.max(1, Math.min(height - y, Math.round(region.height * ratioY)));
+      const crop = document.createElement('canvas');
+      crop.width = cropWidth;
+      crop.height = cropHeight;
+      const cropContext = crop.getContext('2d');
+      if (!cropContext) return copy.toDataURL('image/png');
+      cropContext.drawImage(copy, x, y, cropWidth, cropHeight, 0, 0, cropWidth, cropHeight);
+      return crop.toDataURL('image/png');
+    }
+
+    function paperScreenRect() {
+      const paper = hit!.getBoundingClientRect();
+      const view = canvas!.getBoundingClientRect();
+      if (paper.width < 2 || paper.height < 2) return null;
+      const pad = 16;
+      const left = Math.max(view.left, paper.left - pad);
+      const top = Math.max(view.top, paper.top - pad);
+      const right = Math.min(view.right, paper.right + pad);
+      const bottom = Math.min(view.bottom, paper.bottom + pad);
+      return new DOMRect(left, top, Math.max(1, right - left), Math.max(1, bottom - top));
     }
 
     function gestureInfo(fresh: boolean) {
@@ -956,10 +1034,10 @@ const PaperCrumple = ({
       if (instant || keyboard) {
         opts.onHold?.({ ...gestureInfo(false), crumple: 0 });
       } else if (opts.onRelease) {
-        const sheetRect = canvas!.getBoundingClientRect();
+        const sheetRect = paperScreenRect() ?? canvas!.getBoundingClientRect();
         let sheetImage = '';
         try {
-          sheetImage = captureSheet();
+          sheetImage = captureSheet(sheetRect);
         } catch {
           sheetImage = '';
         }
@@ -973,28 +1051,54 @@ const PaperCrumple = ({
             sheetImage
           }) === true;
         if (taken) {
+          glideX = glideY = 0;
+          root!.dataset.tossed = 'true';
+          hit!.disabled = true;
           publish('crumpled');
           wake();
           return;
         }
       }
-      if (opts.releaseBehavior === 'stay') {
-        amount.target = amount.value;
+      if (opts.releaseBehavior === 'stay' && Math.max(peak, amount.value) >= 0.22) shapeLocked = true;
+      if (shapeLocked) {
+        amount.target = Math.max(amount.value, clamp(finite(opts.crumpleAmount, 0.85), 0, 1));
         amount.velocity = 0;
-      } else {
+      } else if (opts.releaseBehavior !== 'stay') {
         amount.target = 0;
         memory.target =
           opts.releaseBehavior === 'creased'
             ? Math.max(memory.value, peak * clamp(finite(opts.creaseStrength, 0.18), 0, 1))
             : 0;
+      } else {
+        amount.target = 0;
+        memory.target = 0;
       }
       tiltX.target = tiltY.target = 0;
-      if (opts.returnToOrigin && opts.releaseBehavior !== 'stay') {
+      const throwing = shapeLocked && freshThrow && !reduceMotion && Math.hypot(speedX, speedY) >= 360;
+      if (throwing) {
+        const cap = 4200;
+        glideX = speedX * 0.62;
+        glideY = -speedY * 0.62 + 980;
+        flightFromX = posX.value;
+        flightFromY = posY.value;
+        flightScale = 1;
+        grounded = false;
+        const mag = Math.hypot(glideX, glideY) || 1;
+        if (mag > cap) {
+          glideX = (glideX / mag) * cap;
+          glideY = (glideY / mag) * cap;
+        }
+        posX.target = posX.value;
+        posY.target = posY.value;
+        posX.velocity = posY.velocity = 0;
+      } else if (opts.returnToOrigin && !shapeLocked) {
+        glideX = glideY = 0;
         posX.target = posY.target = 0;
       } else {
+        glideX = glideY = 0;
         const bounds = geometry.boundingBox;
-        const spanX = opts.releaseBehavior === 'stay' && bounds ? bounds.max.x - bounds.min.x : 1;
-        const spanY = opts.releaseBehavior === 'stay' && bounds ? bounds.max.y - bounds.min.y : aspect;
+        const spanX = shapeLocked && bounds ? bounds.max.x - bounds.min.x : 1;
+        const spanY = shapeLocked && bounds ? bounds.max.y - bounds.min.y : aspect;
         const halfWidth =
           ((Math.abs(Math.cos(baseRotation)) * spanX + Math.abs(Math.sin(baseRotation)) * spanY) * scale) / 2;
         const halfHeight =
@@ -1007,26 +1111,27 @@ const PaperCrumple = ({
           Math.max(0, finite(opts.dragRadius, 180)),
           Math.max(0, viewportHeight / 2 - halfHeight - 16)
         );
-        const coast = !reduceMotion && !keyboard && performance.now() - lastMove < 90 ? 0.06 : 0;
+        const coast = !instant && !reduceMotion && !keyboard && performance.now() - lastMove < 90 ? 0.06 : 0;
         posX.target = clamp(posX.value + speedX * coast, -limitX, limitX);
         posY.target = clamp(posY.value - speedY * coast, -limitY, limitY);
       }
       if (instant || keyboard || reduceMotion) for (const s of springs) advance(s, 0, 0, true);
       keyboard = false;
-      publish(
-        opts.releaseBehavior === 'stay' && amount.target > 0.001
-          ? 'crumpled'
-          : memory.target > 0.001
-            ? 'creased'
-            : 'flat'
-      );
+      publish(shapeLocked ? 'crumpled' : memory.target > 0.001 ? 'creased' : 'flat');
       wake();
     }
 
     function reset() {
+      const locked = shapeLocked && options.current.releaseBehavior === 'stay';
       finish(true);
+      if (locked) {
+        wake();
+        return;
+      }
+      glideX = glideY = 0;
       for (const s of springs) s.target = s.value = s.velocity = 0;
       peak = 0;
+      shapeLocked = false;
       publish('flat');
       wake();
     }
@@ -1036,6 +1141,9 @@ const PaperCrumple = ({
 
     function start() {
       held = true;
+      glideX = glideY = 0;
+      flightScale = 1;
+      grounded = false;
       peak = amount.value;
       amount.target = clamp(finite(options.current.crumpleAmount, 0.85), 0, 1);
       hit!.setAttribute('aria-pressed', 'true');
@@ -1069,7 +1177,8 @@ const PaperCrumple = ({
     }
 
     function pointerDown(event: PointerEvent) {
-      if (!ready || options.current.disabled || held || event.button !== 0 || !event.isPrimary) return;
+      if (!ready || options.current.disabled || held || root!.dataset.tossed === 'true') return;
+      if (event.button !== 0 || !event.isPrimary) return;
       const rect = root!.getBoundingClientRect();
       clientX = event.clientX;
       clientY = event.clientY;
@@ -1390,6 +1499,16 @@ const PaperCrumple = ({
     detail
   ]);
 
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    const rect = root.getBoundingClientRect();
+    if (rect.width < 2 || rect.height < 2) return;
+    const next = sheetPixelScale(rect.width, rect.height, width, height, scaleToFit, restWidth);
+    root.style.setProperty('--pc-image-width', `${next}px`);
+    root.style.setProperty('--pc-image-height', `${(next * height) / Math.max(1, width)}px`);
+    root.dataset.sized = 'true';
+  }, [width, height, scaleToFit, restWidth]);
   useEffect(() => {
     resizeRef.current?.();
   }, [restWidth]);
@@ -1403,23 +1522,32 @@ const PaperCrumple = ({
   const shadowFilter = shadow
     ? `drop-shadow(0 6px 10px rgb(0 0 0 / ${clamp(finite(shadowOpacity, 0.08), 0, 1)}))`
     : undefined;
+  const restingSize =
+    restWidth > 0
+      ? {
+          ['--pc-image-width' as string]: `${restWidth}px`,
+          ['--pc-image-height' as string]: `${(restWidth * height) / Math.max(1, width)}px`
+        }
+      : undefined;
 
   const label = onActivate
     ? `${alt}. Hold and drag to crumple.`
-    : `${alt}. Hold to crumple and drag. Keyboard: hold Space or Enter, arrow keys to move, Escape to reset.`;
+    : releaseBehavior === 'stay'
+      ? `${alt}. Hold to crumple. Once crumpled, drag and release to throw it.`
+      : `${alt}. Hold to crumple and drag. Keyboard: hold Space or Enter, arrow keys to move, Escape to reset.`;
 
   return (
     <div
       ref={rootRef}
       className={`${styles.root} ${className}`}
-      style={{ height: sceneHeight, ...style }}
+      style={{ height: sceneHeight, ...restingSize, ...style }}
       data-status={status}
     >
       <canvas
         ref={canvasRef}
         className={styles.canvas}
         aria-hidden="true"
-        style={{ visibility: status === 'ready' ? 'visible' : 'hidden', filter: shadowFilter }}
+        style={{ filter: shadowFilter }}
       />
       {status !== 'ready' && (
         <img
@@ -1442,7 +1570,6 @@ const PaperCrumple = ({
         disabled={disabled || status !== 'ready'}
         aria-label={label}
         aria-pressed="false"
-        style={{ visibility: status === 'ready' ? 'visible' : 'hidden' }}
       />
       <span className="sr-only" role="status">
         {status === 'loading'
