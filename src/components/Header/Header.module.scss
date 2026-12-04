@@ -1,5 +1,37 @@
 $lightGrey: rgba(129, 129, 129, 0.4);
 
+// Compact capsule springs open to the measured pill. Same curve iOS uses
+// for Dynamic Island: fast at the start, then a soft settle.
+@keyframes islandMorph {
+  0% {
+    width: 124px;
+    min-width: 124px;
+    max-width: 124px;
+    height: 37px;
+    padding-top: 0;
+    padding-bottom: 0;
+    transform: translateY(calc((var(--island-h, 80px) - 37px) / 2));
+  }
+  100% {
+    width: var(--island-w, 500px);
+    min-width: var(--island-w, 500px);
+    max-width: var(--island-w, 500px);
+    height: var(--island-h, 80px);
+    padding-top: 16px;
+    padding-bottom: 16px;
+    transform: translateY(0);
+  }
+}
+
+@keyframes islandContent {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
 .header {
   position: fixed;
   top: 20px;
@@ -65,6 +97,29 @@ $lightGrey: rgba(129, 129, 129, 0.4);
       //opacity: 0;
       transform: translateY(calc(-150% + var(--drawer-percentage, 0) * 100% + 1px)) translateZ(1px);
       pointer-events: none;
+    }
+
+    // Dynamic Island: a compact capsule springs open, then the label fades in.
+    &.liquidEnter {
+      overflow: hidden;
+      transform-origin: center center;
+      pointer-events: none;
+      transition: none;
+      animation: islandMorph 520ms cubic-bezier(0.32, 0.72, 0, 1) both;
+
+      .lead,
+      .controls {
+        animation: islandContent 280ms cubic-bezier(0.32, 0.72, 0, 1) 140ms both;
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        animation: none;
+
+        .lead,
+        .controls {
+          animation: none;
+        }
+      }
     }
   }
 

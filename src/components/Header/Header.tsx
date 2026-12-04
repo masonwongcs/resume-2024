@@ -2,7 +2,7 @@
 
 import styles from './Header.module.scss';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import cx from 'classnames';
 import Hamburger from 'hamburger-react';
@@ -62,6 +62,27 @@ const Header = () => {
   const pendingOpenAnimationRef = useRef(false);
   const isOpenRef = useRef(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const dropPlayedRef = useRef(false);
+  const [dropping, setDropping] = useState(false);
+  const concealPill = isOpen || canvasFocused || !introComplete;
+
+  // Open from the compact island before paint, so the full pill doesn't flash first.
+  useLayoutEffect(() => {
+    if (concealPill) {
+      setDropping(false);
+      return;
+    }
+    if (dropPlayedRef.current) return;
+    dropPlayedRef.current = true;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const bar = document.querySelector('header [data-liquid-glass-surface]')?.parentElement;
+    if (bar instanceof HTMLElement) {
+      const rect = bar.getBoundingClientRect();
+      bar.style.setProperty('--island-w', `${rect.width}px`);
+      bar.style.setProperty('--island-h', `${rect.height}px`);
+    }
+    setDropping(true);
+  }, [concealPill]);
 
   const handleHamburgerHover = useCallback(() => {
     setShouldMountDrawer(true);
@@ -301,10 +322,15 @@ const Header = () => {
       >
         <HeaderBar
           className={cx(styles.headerWrapper, {
-            [styles.hidden]: isOpen || canvasFocused || !introComplete,
+            [styles.hidden]: concealPill,
+            [styles.liquidEnter]: dropping && !concealPill,
             [styles.searchExpanded]: searchOpen
           })}
           style={isDragging ? { transition: 'none' } : undefined}
+          onAnimationEnd={(event) => {
+            if (event.target !== event.currentTarget) return;
+            setDropping(false);
+          }}
         >
           {/*<img className={styles.logo} src="/apple-touch-icon.png" alt="I'm Mason" />*/}
           <div className={styles.lead}>
