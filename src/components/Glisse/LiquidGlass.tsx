@@ -163,7 +163,8 @@ void main() {
   float y = clamp(glassPx.y / uSize.y, 0.0, 1.0);
   float fade = pow(1.0 - y, 1.3);
   if (uTone < 0.5) {
-    col = mix(col, vec3(1.0), 0.12 + 0.08 * uFrost + 0.70 * fade);
+    // Near-solid white through the top half, thinning to a light haze at the bottom.
+    col = mix(col, vec3(1.0), 0.2 + 0.06 * uFrost + 0.78 * pow(1.0 - y, 0.85));
   } else {
     // The dark pill keeps a floor of tint so its white label stays readable.
     col = mix(col, vec3(0.02), 0.25 + 0.5 * fade);
@@ -1225,7 +1226,10 @@ const LiquidGlass = (props: LiquidGlassProps) => {
       // normalized UV, so the smaller texture needs no other change.
       // Forced-frost glass (the bar opening into the menu) goes half-res from its
       // first frame: it is moving and frosting then, and its capture area is large.
-      const captureScale = frostedRef.current || frostAmount > 0.5 ? 0.5 : 1;
+      // It stays half-res while something drives the frost (a menu closing), and
+      // only goes back to full resolution once the glass is at rest.
+      const frostDriven = root.style.getPropertyValue('--glass-frost') !== '';
+      const captureScale = frostedRef.current || frostDriven || frostAmount > 0.5 ? 0.5 : 1;
       const capW = Math.max(1, Math.round(bufW * captureScale));
       const capH = Math.max(1, Math.round(bufH * captureScale));
       if (capture.width !== capW || capture.height !== capH) {
@@ -1286,7 +1290,11 @@ const LiquidGlass = (props: LiquidGlassProps) => {
       // Eases advance once per frame, even when a sync render runs twice in one.
       const ease = now - lastEaseAt > 8;
       if (ease) lastEaseAt = now;
-      if (ease) frostAmount += ((wantsFrost() ? 1 : 0) - frostAmount) * FROST_EASE;
+      // Whatever animates the element can set the frost directly (0..1) through
+      // --glass-frost, to keep it in step with its own motion; otherwise it eases.
+      const frostVar = root.style.getPropertyValue('--glass-frost');
+      if (frostVar) frostAmount = Math.min(1, Math.max(0, parseFloat(frostVar) || 0));
+      else if (ease) frostAmount += ((wantsFrost() ? 1 : 0) - frostAmount) * FROST_EASE;
       if (Math.abs(frostAmount - Math.round(frostAmount)) < 0.002) frostAmount = Math.round(frostAmount);
       // Blur only matters while there's any frost, and always at the full frosted radius.
       const needsBlur = frostAmount > 0 || wantsFrost();
