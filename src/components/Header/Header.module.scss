@@ -147,13 +147,9 @@ $island-rest: calc((var(--island-h, 80px) - 37px) / 2);
       z-index: -1;
       border-radius: inherit;
       background: linear-gradient(180deg, rgba(255, 255, 255, 0.72), rgba(248, 248, 246, 0.86));
-      opacity: 0;
+      // Set every frame by the bar's spring, so it fills in as the glass grows.
+      opacity: var(--menu-milk, 0);
       pointer-events: none;
-      transition: opacity 280ms $ease-out-soft;
-    }
-
-    &.menuOpen::after {
-      opacity: 1;
     }
 
     // The search button steps aside while the bar is the menu.

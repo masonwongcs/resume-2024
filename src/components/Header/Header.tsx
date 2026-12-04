@@ -49,6 +49,13 @@ const COPIED_MS = 1600;
 const SPRING_STIFFNESS = 300;
 const SPRING_OPEN_ZETA = 0.6;
 const SPRING_CLOSE_ZETA = 0.86;
+// Per-frame smoothing for the bar's frost and white layer (higher is snappier).
+const SURFACE_EASE = 0.16;
+
+const smoothstep = (from: number, to: number, x: number) => {
+  const t = Math.min(1, Math.max(0, (x - from) / (to - from)));
+  return t * t * (3 - 2 * t);
+};
 
 const findBar = () => {
   const bar = document.querySelector('header [data-liquid-glass-surface]')?.parentElement;
@@ -319,7 +326,7 @@ const Header = () => {
   // velocity: it overshoots and settles like liquid, thins slightly while it
   // stretches fast (and bulges on the rebound), and the lens bends harder while
   // it moves. Corners follow the same spring.
-  const springRef = useRef({ x: 0, v: 0, target: 0, zeta: SPRING_OPEN_ZETA, raf: 0, last: 0 });
+  const springRef = useRef({ x: 0, v: 0, target: 0, zeta: SPRING_OPEN_ZETA, raf: 0, last: 0, frost: 0, milk: 0 });
   /** Last open height, so the corners know how far along the spring is. */
   const openHeightRef = useRef(0);
 
@@ -341,6 +348,15 @@ const Header = () => {
     const progress = Math.min(1, Math.max(0, (x - pill) / (open - pill)));
     bar.style.height = `${x}px`;
     bar.style.setProperty('--bar-radius', `${pill / 2 + (MENU_RADIUS - pill / 2) * progress}px`);
+    // Frost and the white layer follow the shape rather than their own clocks:
+    // the glass frosts over the first part of the growth, then fills in with
+    // white. The spring covers most of its distance in a few frames, so each is
+    // smoothed toward its target instead of jumping with it.
+    const spring = springRef.current;
+    spring.frost += (smoothstep(0, 0.6, progress) - spring.frost) * SURFACE_EASE;
+    spring.milk += (smoothstep(0.25, 1, progress) - spring.milk) * SURFACE_EASE;
+    bar.style.setProperty('--glass-frost', spring.frost.toFixed(3));
+    bar.style.setProperty('--menu-milk', spring.milk.toFixed(3));
     // Thinner while stretching fast, a touch wider on the rebound.
     const squash = Math.min(0.035, Math.max(-0.025, v / 9000));
     bar.style.scale = `${1 - squash} 1`;
@@ -353,7 +369,17 @@ const Header = () => {
     bar.style.scale = '';
     bar.style.removeProperty('--glass-wobble');
     setIsAnimating(false);
-    if (isOpenRef.current) return;
+    if (isOpenRef.current) {
+      // The smoothed frost and white may trail the spring; land them fully on.
+      springRef.current.frost = 1;
+      springRef.current.milk = 1;
+      bar.style.setProperty('--glass-frost', '1');
+      bar.style.setProperty('--menu-milk', '1');
+      bar.dispatchEvent(new Event(LIQUID_GLASS_SYNC));
+      return;
+    }
+    springRef.current.frost = 0;
+    springRef.current.milk = 0;
     // Back to a pill. Unmount the menu first; the height stays pinned until the
     // layout effect below, or the bar's natural height (menu still inside) would
     // flash open for a frame before React removes it.
@@ -367,6 +393,8 @@ const Header = () => {
     if (!bar || !bar.style.height) return;
     bar.style.height = '';
     bar.style.removeProperty('--bar-radius');
+    bar.style.removeProperty('--glass-frost');
+    bar.style.removeProperty('--menu-milk');
     (bar.querySelector('.hamburger-react') as HTMLElement | null)?.focus({ preventScroll: true });
   }, [menuShown]);
 
