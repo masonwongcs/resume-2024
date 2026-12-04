@@ -413,15 +413,15 @@ export const useIntroSequence = ({
     return () => clearTimeout(timeout);
   }, [shouldSpread, isIntroPlaying]);
 
-  // The island waits until every intro card has finished spreading.
+  // The island drops in as the cards start to spread, so the two move together.
   useEffect(() => {
     if (prefersReducedMotion) {
       if (loaded) setIntroComplete(true);
       return;
     }
-    if (!shouldSpread || isIntroPlaying) return;
+    if (!shouldSpread) return;
     setIntroComplete(true);
-  }, [shouldSpread, isIntroPlaying, prefersReducedMotion, loaded, setIntroComplete]);
+  }, [shouldSpread, prefersReducedMotion, loaded, setIntroComplete]);
 
   /** Capture a one-shot clustered intro layout for viewport items only (render-time). */
   const maybeCaptureIntro = useCallback(

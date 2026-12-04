@@ -18,6 +18,7 @@ import cx from 'classnames';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 
 import { LiquidGlass } from '@/components/Glisse';
+import { corsModeFor } from '@/lib/corsImage';
 
 import { CoverFlow } from './CoverFlow';
 import { CustomCard } from './CustomCard';
@@ -390,6 +391,7 @@ const VinylPlayerBody = ({
                 <motion.img
                   key={album.collectionId}
                   className={styles.lofiVinylLabel}
+                  crossOrigin={corsModeFor(album.artworkUrl)}
                   src={album.artworkUrl}
                   alt=""
                   draggable={false}
@@ -424,6 +426,7 @@ const VinylPlayerBody = ({
               <motion.img
                 key={album.collectionId}
                 className={styles.lofiSleeveImg}
+                crossOrigin={corsModeFor(album.artworkUrl)}
                 src={album.artworkUrl}
                 alt={`${album.title} cover`}
                 draggable={false}
