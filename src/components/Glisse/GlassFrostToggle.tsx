@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type CSSProperties } from 'react';
+import { type CSSProperties, useEffect, useState } from 'react';
 
 import { isGlassFrosted, setGlassFrosted, subscribeGlassFrosted } from './LiquidGlass';
 
@@ -63,7 +63,10 @@ const TOAST_MS = 1200;
 
 const isTyping = (target: EventTarget | null) =>
   target instanceof HTMLElement &&
-  (target.isContentEditable || target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT');
+  (target.isContentEditable ||
+    target.tagName === 'INPUT' ||
+    target.tagName === 'TEXTAREA' ||
+    target.tagName === 'SELECT');
 
 /**
  * Switches every liquid glass pill between clear and frosted. Hidden: press G

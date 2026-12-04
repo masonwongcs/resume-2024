@@ -1,13 +1,13 @@
 'use client';
 
 import {
-  useEffect,
-  useRef,
-  useState,
   type ButtonHTMLAttributes,
   type CSSProperties,
   type HTMLAttributes,
-  type ReactNode
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState
 } from 'react';
 
 type GlassOwnProps = {
@@ -15,6 +15,14 @@ type GlassOwnProps = {
   children: ReactNode;
   className?: string;
   style?: CSSProperties;
+  /** Corner radius in CSS px. Omit to follow the element's own CSS border-radius (a pill by default), animated or not. */
+  radius?: number;
+  /** Always frosted, whatever the global clear/frosted switch says (e.g. a menu that holds text). */
+  frosted?: boolean;
+  /** Frosted blur radius in CSS px (default 9). Text-heavy panels want more. */
+  blur?: number;
+  /** Stop rendering, e.g. while something else covers the glass. Keeps the last frame. */
+  paused?: boolean;
 };
 
 type LiquidGlassDivProps = GlassOwnProps & {
@@ -28,8 +36,8 @@ type LiquidGlassButtonProps = GlassOwnProps & {
 type LiquidGlassProps = LiquidGlassDivProps | LiquidGlassButtonProps;
 
 const glassRest = <T extends GlassOwnProps & { as?: 'div' | 'button' }>(props: T) => {
-  const { as, tone, children, className, style, ...rest } = props;
-  return { as, tone, children, className, style, rest }.rest;
+  const { as, tone, children, className, style, radius, frosted, blur, paused, ...rest } = props;
+  return { as, tone, children, className, style, radius, frosted, blur, paused, rest }.rest;
 };
 
 const VERT = `#version 300 es
@@ -52,11 +60,15 @@ uniform sampler2D uSharp;
 uniform vec2 uSize;
 uniform vec2 uBufSize;
 uniform vec2 uPad;
+// Size of the output canvas. It can be bigger than the glass (sized in steps,
+// anchored top-left), so rows are measured from its top.
+uniform vec2 uCanvas;
 uniform float uPass;
 uniform float uSigma;
 uniform int uTaps;
 uniform float uFrost;
 uniform float uBezel;
+uniform float uRadius;
 uniform float uDepth;
 uniform float uDpr;
 uniform float uTone;
@@ -97,10 +109,10 @@ void main() {
     return;
   }
 
-  vec2 glassPx = vec2(gl_FragCoord.x, uSize.y - gl_FragCoord.y);
+  vec2 glassPx = vec2(gl_FragCoord.x, uCanvas.y - gl_FragCoord.y);
   vec2 c = glassPx - uSize * 0.5;
   vec2 halfSize = uSize * 0.5;
-  float rad = min(halfSize.x, halfSize.y);
+  float rad = min(min(halfSize.x, halfSize.y), uRadius);
   float d = sdRoundBox(c, halfSize, rad);
   float cover = clamp(0.5 - d, 0.0, 1.0);
   if (cover <= 0.0) {
@@ -132,16 +144,17 @@ void main() {
   if (length(shift) > reach) shift = normalize(shift) * reach;
 
   vec2 at = glassPx + uPad;
-  vec3 soft = vec3(
-    sampleAt(uTex, at + shift * (1.0 + DISPERSION)).r,
-    sampleAt(uTex, at + shift).g,
-    sampleAt(uTex, at + shift * (1.0 - DISPERSION)).b
+  vec3 sharp = vec3(
+    sampleAt(uSharp, at + shift * (1.0 + DISPERSION)).r,
+    sampleAt(uSharp, at + shift).g,
+    sampleAt(uSharp, at + shift * (1.0 - DISPERSION)).b
   );
-  vec3 sharp = sampleAt(uSharp, at + shift);
+  // The blur is always made at the frosted radius; frost fades between the sharp
+  // page and that blur, so easing it never needs a fresh blur. Clear glass
+  // doesn't read the blur at all (and the blur passes are skipped).
+  vec3 soft = uFrost > 0.001 ? sampleAt(uTex, at + shift) : sharp;
   float edge = 1.0 - smoothstep(0.0, 1.0, t);
-  // Clear glass shows the page through, with only the lens bending it. Frosted
-  // glass is mostly the blurred page, with a hint of crisp detail at the rim.
-  vec3 col = mix(soft, sharp, mix(0.5 + 0.5 * edge, 0.15 * edge, uFrost));
+  vec3 col = mix(soft, sharp, mix(1.0, 0.15 * edge, uFrost));
 
   float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
   col = mix(vec3(luma), col, SATURATION);
@@ -206,16 +219,35 @@ const GLASS_SHADOW = {
 
 // Padding only has to cover the blur's reach, since refraction pulls inward.
 const PAD_CSS = 24;
-// Blur for clear glass, and for fully frosted glass.
-const BLUR_SIGMA_CSS = 1.5;
+// Blur radius for frosted glass. Clear glass isn't blurred at all.
 const FROST_SIGMA_CSS = 9;
 // How fast a pill eases between clear and frosted when the toggle flips.
 const FROST_EASE = 0.1;
 // A live <canvas> under the pill (the drifting background) is re-captured at
 // most this often when nothing else changed. It moves slowly, under a blur.
 const LIVE_CANVAS_MS = 100;
+// The same, under heavy frost, where changes are mostly blurred away.
+const LIVE_CANVAS_FROSTED_MS = 200;
 // Upper bound on blur taps each side; the shader uses fewer for small blurs.
 const MAX_TAPS = 12;
+// GPU buffers and the canvas grow and shrink in steps of this many device px,
+// so a glass that changes size every frame (a bar growing into a menu) reuses
+// them instead of reallocating each frame. Safari is slow to resize WebGL canvases.
+const ALLOC_STEP = 128;
+// Blurred rows are rounded up to this, so a growing glass re-blurs in steps.
+const BLUR_ROWS_STEP = 64;
+// Frames the glass must stay small before its buffers shrink back.
+const SHRINK_AFTER_FRAMES = 30;
+const stepUp = (n: number, step: number) => Math.ceil(n / step) * step;
+
+/**
+ * Dispatch this event on a glass element right after changing its size or shape
+ * in a requestAnimationFrame callback. The glass renders immediately, so it
+ * matches the element in the same frame instead of trailing it by one.
+ */
+const LIQUID_GLASS_SYNC = 'liquidglass:sync';
+// How much deeper the lens bends at full --glass-wobble.
+const WOBBLE_DEPTH = 0.9;
 
 // Shared clear/frosted switch. Pills read it every frame, so flipping it
 // re-renders nothing; the toggle component subscribes to show its state.
@@ -351,7 +383,12 @@ const clipCandidates = (el: HTMLElement): ClipCandidate[] => {
 
 // Intersects the canvas clip with each overflow box that actually cuts into the
 // picture. Boxes that fully contain it (rounded corners included) are skipped.
-const applyClips = (ctx: CanvasRenderingContext2D, candidates: ClipCandidate[], box: DOMRect, skip: HTMLElement | null) => {
+const applyClips = (
+  ctx: CanvasRenderingContext2D,
+  candidates: ClipCandidate[],
+  box: DOMRect,
+  skip: HTMLElement | null
+) => {
   for (const { node, radius } of candidates) {
     // Overflow boxes inside a strongly turned 3D card turn with it; the picture's
     // projected corners already account for them.
@@ -363,7 +400,8 @@ const applyClips = (ctx: CanvasRenderingContext2D, candidates: ClipCandidate[], 
       box.right <= outer.right - inset &&
       box.top >= outer.top + inset &&
       box.bottom <= outer.bottom - inset
-    ) continue;
+    )
+      continue;
     const clip = flatBox(node);
     const fit = node.offsetWidth > 0 ? clip.w / node.offsetWidth : 1;
     const r = Math.max(0, Math.min(radius * fit, clip.w / 2, clip.h / 2));
@@ -434,7 +472,8 @@ const probesFor = (img: HTMLElement): Probes | null => {
     const marks = [0, 1, 2, 3].map(() => {
       const mark = document.createElement('i');
       mark.setAttribute('aria-hidden', 'true');
-      mark.style.cssText = 'position:absolute;width:0;height:0;padding:0;border:0;margin:0;pointer-events:none;visibility:hidden;';
+      mark.style.cssText =
+        'position:absolute;width:0;height:0;padding:0;border:0;margin:0;pointer-events:none;visibility:hidden;';
       parent.appendChild(mark);
       return mark;
     });
@@ -502,7 +541,8 @@ const drawQuad = (
 // wrong size).
 // Scripts whose letters change shape in context (Thai, Devanagari, Tamil,
 // Arabic, Hebrew) are drawn a word at a time so their shaping survives.
-const SIMPLE_SCRIPT = /^[\p{Script=Latin}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Cyrillic}\p{Script=Greek}\p{P}\p{N}\p{Z}\u00B7]*$/u;
+const SIMPLE_SCRIPT =
+  /^[\p{Script=Latin}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Cyrillic}\p{Script=Greek}\p{P}\p{N}\p{Z}\u00B7]*$/u;
 
 const paintMarquee = (ctx: CanvasRenderingContext2D, svg: SVGSVGElement) => {
   const textPath = svg.querySelector('textPath');
@@ -547,7 +587,12 @@ const paintMarquee = (ctx: CanvasRenderingContext2D, svg: SVGSVGElement) => {
           // The low half of a surrogate pair belongs to the glyph before it.
           if (code >= 0xdc00 && code <= 0xdfff) continue;
           const wide = code >= 0xd800 && code <= 0xdbff;
-          glyph(content.slice(i, wide ? i + 2 : i + 1), textEl.getStartPositionOfChar(i), textEl.getRotationOfChar(i), 'left');
+          glyph(
+            content.slice(i, wide ? i + 2 : i + 1),
+            textEl.getStartPositionOfChar(i),
+            textEl.getRotationOfChar(i),
+            'left'
+          );
         }
       } else {
         // Centre the whole word between where its first and last glyphs sit,
@@ -579,14 +624,23 @@ const helloSignature = (viewLeft: number, viewTop: number, viewRight: number, vi
   const pose = portrait?.getBoundingClientRect();
   return [
     'hello',
-    q(r.left), q(r.top), q(r.width), q(r.height),
+    q(r.left),
+    q(r.top),
+    q(r.width),
+    q(r.height),
     textPath?.getAttribute('startOffset') ?? '',
     textPath?.textContent?.length ?? 0,
     pose ? `${q(pose.left)},${q(pose.top)},${q(pose.width)}` : ''
   ].join(',');
 };
 
-const paintHelloCard = (ctx: CanvasRenderingContext2D, viewLeft: number, viewTop: number, viewRight: number, viewBottom: number) => {
+const paintHelloCard = (
+  ctx: CanvasRenderingContext2D,
+  viewLeft: number,
+  viewTop: number,
+  viewRight: number,
+  viewBottom: number
+) => {
   const { card, host } = scene;
   if (!card || !host || !host.isConnected) return;
   // Cheap layout read first; the transform walk in flatBox only runs when it overlaps.
@@ -774,7 +828,17 @@ const scene: {
   builtAt: number;
   observer: MutationObserver | null;
   users: number;
-} = { entries: [], bg: '#fffef0', card: null, host: null, hostRadius: NaN, dirty: true, builtAt: 0, observer: null, users: 0 };
+} = {
+  entries: [],
+  bg: '#fffef0',
+  card: null,
+  host: null,
+  hostRadius: NaN,
+  dirty: true,
+  builtAt: 0,
+  observer: null,
+  users: 0
+};
 
 const SCENE_TTL_MS = 1000;
 
@@ -826,7 +890,12 @@ const retainScene = () => {
   scene.observer = new MutationObserver(() => {
     scene.dirty = true;
   });
-  scene.observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['src', 'aria-hidden'] });
+  scene.observer.observe(document.body, {
+    childList: true,
+    subtree: true,
+    attributes: true,
+    attributeFilter: ['src', 'aria-hidden']
+  });
   scene.dirty = true;
 };
 
@@ -856,11 +925,21 @@ type Backdrop = {
   signature: string;
   /** A live <canvas> is under the pill; its pixels can change without anything moving */
   live: boolean;
+  /** The Hello marquee's part of the fingerprint ('' when it isn't under the glass). It scrolls constantly. */
+  hello: string;
 };
 
 // The cheap half of a capture: what overlaps the pill, in paint order, plus a
 // fingerprint of everything that affects the picture. No pixels are touched.
-const collectBackdrop = (root: HTMLElement, left: number, top: number, width: number, height: number): Backdrop => {
+const collectBackdrop = (
+  root: HTMLElement,
+  left: number,
+  top: number,
+  width: number,
+  height: number,
+  /** The part of the view the glass actually covers right now; the view itself can be bigger. */
+  glass: { left: number; top: number; right: number; bottom: number }
+): Backdrop => {
   const right = left + width;
   const bottom = top + height;
   ensureScene();
@@ -894,7 +973,10 @@ const collectBackdrop = (root: HTMLElement, left: number, top: number, width: nu
     if (node instanceof HTMLCanvasElement) live = true;
     parts.push(
       order,
-      q(rect.left), q(rect.top), q(rect.width), q(rect.height),
+      q(rect.left),
+      q(rect.top),
+      q(rect.width),
+      q(rect.height),
       Math.round(chain.opacity * 1000),
       Math.round(chain.brightness * 1000),
       chain.z
@@ -902,8 +984,14 @@ const collectBackdrop = (root: HTMLElement, left: number, top: number, width: nu
     if (node instanceof HTMLImageElement) parts.push(node.currentSrc || node.src);
     if (quad) for (const corner of quad) parts.push(q(corner.left), q(corner.top));
   }
-  parts.push(helloSignature(left, top, right, bottom));
-  return { view: { left, top, width, height }, items, signature: parts.join('|'), live };
+  return {
+    view: { left, top, width, height },
+    items,
+    signature: parts.join('|'),
+    live,
+    // The marquee only matters while it's under the glass, not just inside the view.
+    hello: helloSignature(glass.left, glass.top, glass.right, glass.bottom)
+  };
 };
 
 // The expensive half: repaints the backdrop into the 2D capture.
@@ -957,7 +1045,16 @@ const paintBackdrop = (ctx: CanvasRenderingContext2D, backdrop: Backdrop, scaleX
  * so the page under the pill is repainted into a texture the shader samples.
  */
 const LiquidGlass = (props: LiquidGlassProps) => {
-  const { tone = 'light', children, className, style } = props;
+  const { tone = 'light', children, className, style, radius, frosted = false, blur, paused = false } = props;
+  // Read by the frame loop every frame, so changing them doesn't restart WebGL.
+  const radiusRef = useRef(radius);
+  const frostedRef = useRef(frosted);
+  const pausedRef = useRef(paused);
+  const blurRef = useRef(blur);
+  radiusRef.current = radius;
+  frostedRef.current = frosted;
+  pausedRef.current = paused;
+  blurRef.current = blur;
   const rootRef = useRef<HTMLElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [ready, setReady] = useState(false);
@@ -1000,11 +1097,13 @@ const LiquidGlass = (props: LiquidGlassProps) => {
       size: gl.getUniformLocation(program, 'uSize'),
       buf: gl.getUniformLocation(program, 'uBufSize'),
       pad: gl.getUniformLocation(program, 'uPad'),
+      canvas: gl.getUniformLocation(program, 'uCanvas'),
       pass: gl.getUniformLocation(program, 'uPass'),
       sigma: gl.getUniformLocation(program, 'uSigma'),
       taps: gl.getUniformLocation(program, 'uTaps'),
       frost: gl.getUniformLocation(program, 'uFrost'),
       bezel: gl.getUniformLocation(program, 'uBezel'),
+      radius: gl.getUniformLocation(program, 'uRadius'),
       depth: gl.getUniformLocation(program, 'uDepth'),
       dpr: gl.getUniformLocation(program, 'uDpr'),
       tone: gl.getUniformLocation(program, 'uTone'),
@@ -1037,13 +1136,18 @@ const LiquidGlass = (props: LiquidGlassProps) => {
     let lightX = LIGHT_DIR[0];
     let lightY = LIGHT_DIR[1];
     // Starts at the saved setting so a reload doesn't animate in from clear.
-    let frostAmount = isGlassFrosted() ? 1 : 0;
+    const wantsFrost = () => frostedRef.current || isGlassFrosted();
+    let frostAmount = wantsFrost() ? 1 : 0;
 
+    // Allocated sizes (device px): padded buffers, and the output canvas.
     let bufW = 0;
     let bufH = 0;
+    let smallFrames = 0;
+    let lastEaseAt = 0;
     // What was last captured, uploaded and blurred, so unchanged frames skip the work.
     let lastSignature = '';
     let lastLiveAt = 0;
+    let lastCaptureAt = 0;
     let captureVersion = 0;
     let lastBlurKey = '';
     let lastDrawKey = '';
@@ -1051,49 +1155,116 @@ const LiquidGlass = (props: LiquidGlassProps) => {
     let running = true;
     let drew = false;
 
-    const frame = () => {
-      if (!running) return;
-      raf = requestAnimationFrame(frame);
-      if (gl.isContextLost()) return;
+    const render = () => {
+      if (!running || gl.isContextLost()) return;
       const rect = root.getBoundingClientRect();
-      const cssW = rect.width;
-      const cssH = rect.height;
-      if (cssW < 2 || cssH < 2 || !captureCtx) return;
+      if (rect.width < 2 || rect.height < 2 || !captureCtx) return;
       // Hidden header slides off the top; the recenter pill can sit below the fold.
-      if (rect.bottom <= 0 || rect.right <= 0 || rect.top >= window.innerHeight || rect.left >= window.innerWidth) return;
+      if (rect.bottom <= 0 || rect.right <= 0 || rect.top >= window.innerHeight || rect.left >= window.innerWidth)
+        return;
+      if (pausedRef.current) return;
+      const computed = getComputedStyle(root);
+      // Undo the element's own `scale` (a squash while it moves): the glass is sized
+      // by its unsquashed box and the canvas squashes along with the element.
+      const [ownSx = 1, ownSy = ownSx] = (root.style.scale || '1').split(/\s+/).map(Number);
+      const sx = Number.isFinite(ownSx) && ownSx > 0 ? ownSx : 1;
+      const sy = Number.isFinite(ownSy) && ownSy > 0 ? ownSy : 1;
+      const [originX = 0, originY = 0] = computed.transformOrigin.split(' ').map(parseFloat);
+      const cssW = rect.width / sx;
+      const cssH = rect.height / sy;
+      const boxLeft = rect.left - originX * (1 - sx);
+      const boxTop = rect.top - originY * (1 - sy);
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const glassW = Math.max(1, Math.round(cssW * dpr));
       const glassH = Math.max(1, Math.round(cssH * dpr));
       const scaleX = glassW / cssW;
       const scaleY = glassH / cssH;
-      const padX = Math.round(PAD_CSS * scaleX);
-      const padY = Math.round(PAD_CSS * scaleY);
-      const nextBufW = glassW + padX * 2;
-      const nextBufH = glassH + padY * 2;
-      if (canvas.width !== glassW || canvas.height !== glassH) {
-        canvas.width = glassW;
-        canvas.height = glassH;
-        // Resizing clears the canvas, so the next frame must draw.
+      // Padding must cover the blur's reach (2 sigma) past the glass edge.
+      const frostSigma = blurRef.current ?? FROST_SIGMA_CSS;
+      const padCss = Math.max(PAD_CSS, Math.ceil(2 * frostSigma) + 4);
+      const padX = Math.round(padCss * scaleX);
+      const padY = Math.round(padCss * scaleY);
+      const needW = glassW + padX * 2;
+      const needH = glassH + padY * 2;
+
+      // Grow at once; shrink only after the glass has stayed small for a while,
+      // so the end of a close animation doesn't reallocate mid-motion.
+      const tooSmall = needW > bufW || needH > bufH || canvas.width < glassW || canvas.height < glassH;
+      const tooBig = needW < bufW / 2 || needH < bufH / 2;
+      smallFrames = tooBig ? smallFrames + 1 : 0;
+      if (tooSmall || smallFrames > SHRINK_AFTER_FRAMES) {
+        // Growing glass (a bar opening into a menu) gets headroom, so it
+        // reallocates a couple of times rather than at every step.
+        const maxW = window.innerWidth * dpr + padX * 2;
+        const maxH = window.innerHeight * dpr + padY * 2;
+        const roomW = tooSmall && bufW ? Math.min(maxW, needW * 2.2) : needW;
+        const roomH = tooSmall && bufH ? Math.min(maxH, needH * 2.2) : needH;
+        bufW = stepUp(Math.max(needW, roomW), ALLOC_STEP);
+        bufH = stepUp(Math.max(needH, roomH), ALLOC_STEP);
+        allocTarget(blurA, fboA, bufW, bufH);
+        allocTarget(blurB, fboB, bufW, bufH);
+        smallFrames = 0;
+        lastBlurKey = '';
+        lastSignature = '';
+        // The canvas only needs to cover the glass itself.
+        canvas.width = bufW - padX * 2;
+        canvas.height = bufH - padY * 2;
+        canvas.style.width = `${canvas.width / dpr}px`;
+        canvas.style.height = `${canvas.height / dpr}px`;
+        canvas.style.right = 'auto';
+        canvas.style.bottom = 'auto';
+        // A bigger-than-glass canvas must not be clipped to the element's corners;
+        // the shader draws the rounded shape itself.
+        canvas.style.borderRadius = '0';
         lastDrawKey = '';
       }
-      // Full resolution: the rim is now sharp, so it would show a soft capture.
-      if (capture.width !== nextBufW || capture.height !== nextBufH) {
-        capture.width = nextBufW;
-        capture.height = nextBufH;
+
+      // Clear glass needs a full-resolution capture for its sharp rim. Always-frosted
+      // glass is mostly blur, so half resolution looks the same at a quarter of the
+      // repaint and upload cost (it matters for big panels). The shader samples by
+      // normalized UV, so the smaller texture needs no other change.
+      // Forced-frost glass (the bar opening into the menu) goes half-res from its
+      // first frame: it is moving and frosting then, and its capture area is large.
+      const captureScale = frostedRef.current || frostAmount > 0.5 ? 0.5 : 1;
+      const capW = Math.max(1, Math.round(bufW * captureScale));
+      const capH = Math.max(1, Math.round(bufH * captureScale));
+      if (capture.width !== capW || capture.height !== capH) {
+        capture.width = capW;
+        capture.height = capH;
       }
-      const backdrop = collectBackdrop(
-        root,
-        rect.left - padX / scaleX,
-        rect.top - padY / scaleY,
-        nextBufW / scaleX,
-        nextBufH / scaleY
-      );
-      const signature = `${nextBufW}x${nextBufH}|${backdrop.signature}`;
+      // Capture the whole allocated area, not just the glass: while the glass
+      // grows inside it, the capture stays valid and isn't repainted every frame.
+      const padCssX = padX / scaleX;
+      const padCssY = padY / scaleY;
+      const backdrop = collectBackdrop(root, boxLeft - padCssX, boxTop - padCssY, bufW / scaleX, bufH / scaleY, {
+        left: boxLeft - padCssX,
+        top: boxTop - padCssY,
+        right: boxLeft + cssW + padCssX,
+        bottom: boxTop + cssH + padCssY
+      });
+      // Under heavy frost, a scrolling marquee or a live canvas can't be told apart
+      // from a slightly stale copy, so both refresh on a slower clock. Clear glass
+      // tracks the marquee every frame.
+      const frostedNow = frostAmount > 0.5;
+      const liveNow = backdrop.live || (frostedNow && backdrop.hello !== '');
+      const signature = `${capW}x${capH}|${bufW}x${bufH}|${padX},${padY}|${backdrop.signature}|${frostedNow ? (backdrop.hello ? 'hello' : '') : backdrop.hello}`;
       const now = performance.now();
+      const liveEvery = frostedNow ? LIVE_CANVAS_FROSTED_MS : LIVE_CANVAS_MS;
+      // While the glass itself is moving (wobble set by whatever animates it) or
+      // held open as a frosted panel, changes behind it (a spinning vinyl, a
+      // scrolling marquee) can't be seen in detail, so they refresh on the slow
+      // clock too. Structural changes (new buffers, new size) still apply at once.
+      const wobbleNow = parseFloat(root.style.getPropertyValue('--glass-wobble')) || 0;
+      const calm = wobbleNow > 0 || frostedRef.current;
+      const structural =
+        lastSignature === '' || !lastSignature.startsWith(`${capW}x${capH}|${bufW}x${bufH}|${padX},${padY}|`);
+      const changed = signature !== lastSignature;
       const recapture =
-        signature !== lastSignature || (backdrop.live && now - lastLiveAt >= LIVE_CANVAS_MS);
+        structural ||
+        (changed && (!calm || now - lastCaptureAt >= LIVE_CANVAS_FROSTED_MS)) ||
+        (liveNow && now - lastLiveAt >= liveEvery);
       if (recapture) {
-        paintBackdrop(captureCtx, backdrop, scaleX, scaleY);
+        paintBackdrop(captureCtx, backdrop, scaleX * captureScale, scaleY * captureScale);
         // Resizing the canvas resets GL state, including this flip.
         gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
         bindLinear(0, backdropTex);
@@ -1107,21 +1278,19 @@ const LiquidGlass = (props: LiquidGlassProps) => {
         }
         if (!captureCtx) return;
         lastSignature = signature;
-        if (backdrop.live) lastLiveAt = now;
+        if (liveNow) lastLiveAt = now;
+        lastCaptureAt = now;
         captureVersion++;
       }
 
-      if (bufW !== nextBufW || bufH !== nextBufH) {
-        allocTarget(blurA, fboA, nextBufW, nextBufH);
-        allocTarget(blurB, fboB, nextBufW, nextBufH);
-        bufW = nextBufW;
-        bufH = nextBufH;
-        lastBlurKey = '';
-      }
-
-      frostAmount += ((isGlassFrosted() ? 1 : 0) - frostAmount) * FROST_EASE;
+      // Eases advance once per frame, even when a sync render runs twice in one.
+      const ease = now - lastEaseAt > 8;
+      if (ease) lastEaseAt = now;
+      if (ease) frostAmount += ((wantsFrost() ? 1 : 0) - frostAmount) * FROST_EASE;
       if (Math.abs(frostAmount - Math.round(frostAmount)) < 0.002) frostAmount = Math.round(frostAmount);
-      const sigmaCss = BLUR_SIGMA_CSS + (FROST_SIGMA_CSS - BLUR_SIGMA_CSS) * frostAmount;
+      // Blur only matters while there's any frost, and always at the full frosted radius.
+      const needsBlur = frostAmount > 0 || wantsFrost();
+      const sigmaCss = frostSigma;
       const sigmaPx = sigmaCss * dpr;
       // Enough taps to keep samples about a pixel apart, and no more.
       const taps = Math.max(3, Math.min(MAX_TAPS, Math.ceil((2 * sigmaPx) / 1.25)));
@@ -1130,34 +1299,44 @@ const LiquidGlass = (props: LiquidGlassProps) => {
       let targetX = LIGHT_DIR[0];
       let targetY = LIGHT_DIR[1];
       if (followPointer && Number.isFinite(pointer.x)) {
-        const dx = pointer.x - (rect.left + cssW / 2);
-        const dy = pointer.y - (rect.top + cssH / 2);
+        const dx = pointer.x - (boxLeft + cssW / 2);
+        const dy = pointer.y - (boxTop + cssH / 2);
         const len = Math.hypot(dx, dy);
         if (len > 1) {
           targetX = LIGHT_DIR[0] * (1 - LIGHT_FOLLOW) + (dx / len) * LIGHT_FOLLOW;
           targetY = LIGHT_DIR[1] * (1 - LIGHT_FOLLOW) + (dy / len) * LIGHT_FOLLOW;
         }
       }
-      lightX += (targetX - lightX) * LIGHT_EASE;
-      lightY += (targetY - lightY) * LIGHT_EASE;
+      if (ease) {
+        lightX += (targetX - lightX) * LIGHT_EASE;
+        lightY += (targetY - lightY) * LIGHT_EASE;
+      }
       if (Math.hypot(lightX, lightY) < 0.05) lightY -= 0.1;
 
       // The blur only depends on the capture and its radius; the final pass also
       // on the light and frost. Skip whatever hasn't changed since last frame.
-      const blurKey = `${captureVersion}|${nextBufW}x${nextBufH}|${sigmaPx.toFixed(3)}|${taps}`;
-      const drawKey = `${blurKey}|${glassW}x${glassH}|${frostAmount.toFixed(4)}|${lightX.toFixed(3)},${lightY.toFixed(3)}`;
+      // Blur the glass's rows rounded up, so a growing glass re-blurs in steps.
+      const blurRows = Math.min(bufH - padY * 2, stepUp(glassH, BLUR_ROWS_STEP));
+      const blurKey = `${captureVersion}|${bufW}x${bufH}|${padX},${padY}|${glassW}|${blurRows}|${sigmaPx.toFixed(3)}|${taps}`;
+      // Follows a CSS border-radius transition, so a pill can ease into a rounded panel.
+      const cornerCss = radiusRef.current ?? (parseFloat(computed.borderTopLeftRadius) || 1e6);
+      // Set by whatever is moving the glass (0..1): a fast-moving slab bends light harder.
+      const wobble = Math.min(1, Math.max(0, parseFloat(root.style.getPropertyValue('--glass-wobble')) || 0));
+      const drawKey = `${blurKey}|${glassW}x${glassH}|${frostAmount.toFixed(4)}|${lightX.toFixed(3)},${lightY.toFixed(3)}|${cornerCss.toFixed(2)}|${wobble.toFixed(3)}`;
       if (drawKey === lastDrawKey) return;
-      const reblur = blurKey !== lastBlurKey;
+      const reblur = needsBlur && blurKey !== lastBlurKey;
 
       gl.useProgram(program);
       gl.uniform2f(loc.size, glassW, glassH);
-      gl.uniform2f(loc.buf, nextBufW, nextBufH);
+      gl.uniform2f(loc.buf, bufW, bufH);
       gl.uniform2f(loc.pad, padX, padY);
+      gl.uniform2f(loc.canvas, canvas.width, canvas.height);
       gl.uniform1f(loc.sigma, sigmaPx);
       gl.uniform1i(loc.taps, taps);
       gl.uniform1f(loc.frost, frostAmount);
       gl.uniform1f(loc.bezel, BEZEL_CSS * dpr);
-      gl.uniform1f(loc.depth, DEPTH_CSS * dpr);
+      gl.uniform1f(loc.radius, cornerCss * dpr);
+      gl.uniform1f(loc.depth, DEPTH_CSS * (1 + WOBBLE_DEPTH * wobble) * dpr);
       gl.uniform1f(loc.dpr, dpr);
       gl.uniform2f(loc.light, lightX, lightY);
 
@@ -1166,17 +1345,19 @@ const LiquidGlass = (props: LiquidGlassProps) => {
       // pass adds the rows the vertical blur reaches.
       if (reblur) {
         const reach = Math.min(padY, Math.ceil(2 * sigmaPx) + 2);
-        gl.viewport(0, 0, nextBufW, nextBufH);
+        // GL rows count from the bottom; the glass sits padY below the buffer's top.
+        const rowsBottom = bufH - padY - blurRows;
+        gl.viewport(0, 0, bufW, bufH);
         gl.enable(gl.SCISSOR_TEST);
 
         gl.bindFramebuffer(gl.FRAMEBUFFER, fboA);
-        gl.scissor(padX - 2, padY - reach, glassW + 4, glassH + reach * 2);
+        gl.scissor(padX - 2, Math.max(0, rowsBottom - reach), glassW + 4, blurRows + reach * 2);
         gl.uniform1f(loc.pass, 0);
         bindLinear(0, backdropTex);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
 
         gl.bindFramebuffer(gl.FRAMEBUFFER, fboB);
-        gl.scissor(padX - 2, padY - 2, glassW + 4, glassH + 4);
+        gl.scissor(padX - 2, Math.max(0, rowsBottom - 2), glassW + 4, blurRows + 4);
         gl.uniform1f(loc.pass, 1);
         bindLinear(0, blurA);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -1185,7 +1366,7 @@ const LiquidGlass = (props: LiquidGlassProps) => {
         lastBlurKey = blurKey;
       }
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-      gl.viewport(0, 0, glassW, glassH);
+      gl.viewport(0, 0, canvas.width, canvas.height);
       gl.uniform1f(loc.pass, 2);
       bindLinear(0, blurB);
       bindLinear(1, backdropTex);
@@ -1198,12 +1379,22 @@ const LiquidGlass = (props: LiquidGlassProps) => {
       }
     };
 
+    const frame = () => {
+      if (!running) return;
+      raf = requestAnimationFrame(frame);
+      render();
+    };
+
     retainScene();
     retainPointer();
+    // Whatever animates the element can ask for a render right after it moves it,
+    // so the glass never lags a frame behind (see LIQUID_GLASS_SYNC).
+    root.addEventListener(LIQUID_GLASS_SYNC, render);
     raf = requestAnimationFrame(frame);
     return () => {
       running = false;
       cancelAnimationFrame(raf);
+      root.removeEventListener(LIQUID_GLASS_SYNC, render);
       releaseScene();
       releasePointer();
       gl.deleteProgram(program);
@@ -1221,7 +1412,7 @@ const LiquidGlass = (props: LiquidGlassProps) => {
     rootRef.current = node;
   };
   const surfaceStyle: CSSProperties = {
-    borderRadius: 999,
+    borderRadius: radius ?? 999,
     isolation: 'isolate',
     contain: 'layout',
     background: ready ? 'transparent' : GLASS_FILL[tone],
@@ -1261,4 +1452,4 @@ const LiquidGlass = (props: LiquidGlassProps) => {
   );
 };
 
-export { LiquidGlass, isGlassFrosted, setGlassFrosted, subscribeGlassFrosted };
+export { LIQUID_GLASS_SYNC, LiquidGlass, isGlassFrosted, setGlassFrosted, subscribeGlassFrosted };

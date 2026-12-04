@@ -6,11 +6,10 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 
 import cx from 'classnames';
 import Hamburger from 'hamburger-react';
-import { Drawer } from 'vaul';
 import { useWebHaptics } from 'web-haptics/react';
 
 import { INFO } from '@/components/Contact/Contact.fixture';
-import { HeaderBar } from '@/components/Glisse';
+import { HeaderBar, LIQUID_GLASS_SYNC } from '@/components/Glisse';
 import { BASE_URL } from '@/lib/site';
 import { useHomeStore, usePortfolioViewStore, useSearchStore, useWorkStore } from '@/store';
 
@@ -34,14 +33,40 @@ const ClearIcon = () => (
   </svg>
 );
 
+const EMAIL = 'hello@masonwongcs.com';
+const LINKS = [
+  { label: 'LinkedIn', href: 'https://www.linkedin.com/in/masonwongcs/' },
+  { label: 'GitHub', href: 'https://github.com/masonwongcs' },
+  { label: 'Resume', href: `${BASE_URL}/resume.pdf` }
+];
+/** Corner radius of the bar while it's open as the menu. */
+const MENU_RADIUS = 28;
+/** Frost while open: the menu holds small text over busy cards. */
+const MENU_BLUR = 16;
+const COPIED_MS = 1600;
+// Bar spring. Opening is underdamped (a liquid overshoot); closing is nearly
+// critical so the pill doesn't dip below its own size.
+const SPRING_STIFFNESS = 300;
+const SPRING_OPEN_ZETA = 0.6;
+const SPRING_CLOSE_ZETA = 0.86;
+
+const findBar = () => {
+  const bar = document.querySelector('header [data-liquid-glass-surface]')?.parentElement;
+  return bar instanceof HTMLElement ? bar : null;
+};
+
 const Header = () => {
   const { trigger } = useWebHaptics();
   const [isMobile, setIsMobile] = useState(false);
   const [isOpen, setOpen] = useState(false);
-  const [isDragging, setIsDragging] = useState(false);
   const [isAnimating, setIsAnimating] = useState(false);
-  // Pre-mount drawer content on hover to avoid lag on first open
-  const [shouldMountDrawer, setShouldMountDrawer] = useState(false);
+  // True from the moment the menu opens until the bar has shrunk back to a pill.
+  const [menuShown, setMenuShown] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const barRef = useRef<HTMLElement | null>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  /** The pill's height before it grew, so it can shrink back to exactly that. */
+  const pillHeightRef = useRef(0);
   const setSelectedWork = useWorkStore((state) => state.setSelectedWork);
   const setStickerQueue = useWorkStore((state) => state.setStickerQueue);
   const viewMode = usePortfolioViewStore((state) => state.viewMode);
@@ -64,7 +89,7 @@ const Header = () => {
   const searchInputRef = useRef<HTMLInputElement>(null);
   const dropPlayedRef = useRef(false);
   const [dropping, setDropping] = useState(false);
-  const concealPill = isOpen || canvasFocused || !introComplete;
+  const concealPill = canvasFocused || !introComplete;
 
   // Open from the compact island before paint, so the full pill doesn't flash first.
   useLayoutEffect(() => {
@@ -84,10 +109,6 @@ const Header = () => {
     setDropping(true);
   }, [concealPill]);
 
-  const handleHamburgerHover = useCallback(() => {
-    setShouldMountDrawer(true);
-  }, []);
-
   // Compute + write the drawer CSS vars directly to the document, coalesced to
   // one write per animation frame. No React state on the drag hot path.
   const writeDrawerVars = useCallback(() => {
@@ -95,9 +116,11 @@ const Header = () => {
     if (typeof window === 'undefined') return;
 
     const percentage = percentageRef.current;
-    const padding = isMobile ? 10 : 30;
-    const inset = isOpen ? padding * (1 - percentage) : 0;
-    const borderRadius = isOpen ? (1 - percentage) * 40 : 0;
+    // The page no longer shrinks back behind the menu: scaling the whole card
+    // grid is costly to composite (Safari especially), and it forced the glass to
+    // re-capture every frame of the open animation. The scrim dims it instead.
+    const inset = 0;
+    const borderRadius = 0;
     const scaleX = (window.innerWidth - inset * 2) / window.innerWidth;
     const scaleY = (window.innerHeight - inset * 2) / window.innerHeight;
 
@@ -129,7 +152,15 @@ const Header = () => {
 
       if (open) {
         closeSearch();
-        setShouldMountDrawer(true);
+        // Pin the pill's current height before the menu renders inside it, so
+        // the bar grows from exactly here instead of jumping to its full size.
+        const bar = findBar();
+        if (bar) {
+          barRef.current = bar;
+          if (!bar.style.height) pillHeightRef.current = bar.offsetHeight;
+          bar.style.height = `${bar.offsetHeight}px`;
+        }
+        setMenuShown(true);
         setIsAnimating(true);
         beginDrawerOpen();
       } else {
@@ -205,6 +236,12 @@ const Header = () => {
         return;
       }
 
+      if (event.key === 'Escape' && isOpenRef.current) {
+        event.preventDefault();
+        handleOpenChange(false);
+        return;
+      }
+
       if (event.key === 'Escape' && searchOpen) {
         event.preventDefault();
         clearSearch();
@@ -213,7 +250,7 @@ const Header = () => {
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [canvasFocused, clearSearch, focusSearchInput, introComplete, openSearchUi, searchOpen]);
+  }, [canvasFocused, clearSearch, focusSearchInput, handleOpenChange, introComplete, openSearchUi, searchOpen]);
 
   // Check if device is mobile
   useEffect(() => {
@@ -230,16 +267,6 @@ const Header = () => {
     return () => {
       window.removeEventListener('resize', checkMobile);
     };
-  }, []);
-
-  // Pre-mount drawer during idle to avoid lag on first open (helps mobile/tap users)
-  useEffect(() => {
-    if (typeof window === 'undefined' || !('requestIdleCallback' in window)) {
-      const t = setTimeout(() => setShouldMountDrawer(true), 2000);
-      return () => clearTimeout(t);
-    }
-    const id = requestIdleCallback(() => setShouldMountDrawer(true), { timeout: 3000 });
-    return () => cancelIdleCallback(id);
   }, []);
 
   // Recompute drawer vars when open/mobile state changes, and on resize.
@@ -288,13 +315,138 @@ const Header = () => {
     });
   }, [isOpen, scheduleDrawerVars]);
 
-  useEffect(() => {
-    if (isDragging) {
-      document.body.classList.add('is-dragging');
-    } else {
-      document.body.classList.remove('is-dragging');
+  // The bar is driven by a spring rather than a CSS transition, so it has real
+  // velocity: it overshoots and settles like liquid, thins slightly while it
+  // stretches fast (and bulges on the rebound), and the lens bends harder while
+  // it moves. Corners follow the same spring.
+  const springRef = useRef({ x: 0, v: 0, target: 0, zeta: SPRING_OPEN_ZETA, raf: 0, last: 0 });
+  /** Last open height, so the corners know how far along the spring is. */
+  const openHeightRef = useRef(0);
+
+  const openHeight = useCallback(() => {
+    const bar = barRef.current;
+    const menu = menuRef.current;
+    if (!bar || !menu) return pillHeightRef.current;
+    // Open height = the pill (padding + top row) plus the menu below it, capped
+    // to the viewport; past that the menu scrolls inside the bar.
+    const room = window.innerHeight - bar.getBoundingClientRect().top - 20;
+    menu.style.maxHeight = `${Math.max(0, room - pillHeightRef.current)}px`;
+    return Math.min(room, pillHeightRef.current + menu.scrollHeight);
+  }, []);
+
+  const paintSpring = useCallback((bar: HTMLElement) => {
+    const { x, v } = springRef.current;
+    const pill = pillHeightRef.current;
+    const open = Math.max(pill + 1, openHeightRef.current);
+    const progress = Math.min(1, Math.max(0, (x - pill) / (open - pill)));
+    bar.style.height = `${x}px`;
+    bar.style.setProperty('--bar-radius', `${pill / 2 + (MENU_RADIUS - pill / 2) * progress}px`);
+    // Thinner while stretching fast, a touch wider on the rebound.
+    const squash = Math.min(0.035, Math.max(-0.025, v / 9000));
+    bar.style.scale = `${1 - squash} 1`;
+    bar.style.setProperty('--glass-wobble', Math.min(1, Math.abs(v) / 2400).toFixed(3));
+    // Render the glass now, at this frame's size, rather than a frame late.
+    bar.dispatchEvent(new Event(LIQUID_GLASS_SYNC));
+  }, []);
+
+  const settleSpring = useCallback((bar: HTMLElement) => {
+    bar.style.scale = '';
+    bar.style.removeProperty('--glass-wobble');
+    setIsAnimating(false);
+    if (isOpenRef.current) return;
+    // Back to a pill. Unmount the menu first; the height stays pinned until the
+    // layout effect below, or the bar's natural height (menu still inside) would
+    // flash open for a frame before React removes it.
+    setMenuShown(false);
+  }, []);
+
+  // Runs after React has removed the menu and before the browser paints.
+  useLayoutEffect(() => {
+    if (menuShown) return;
+    const bar = barRef.current;
+    if (!bar || !bar.style.height) return;
+    bar.style.height = '';
+    bar.style.removeProperty('--bar-radius');
+    (bar.querySelector('.hamburger-react') as HTMLElement | null)?.focus({ preventScroll: true });
+  }, [menuShown]);
+
+  const runSpring = useCallback(() => {
+    const bar = barRef.current;
+    if (!bar) return;
+    const spring = springRef.current;
+    const target = isOpenRef.current ? openHeight() : pillHeightRef.current;
+    if (isOpenRef.current) openHeightRef.current = target;
+    spring.target = target;
+    spring.zeta = isOpenRef.current ? SPRING_OPEN_ZETA : SPRING_CLOSE_ZETA;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      cancelAnimationFrame(spring.raf);
+      spring.raf = 0;
+      spring.x = target;
+      spring.v = 0;
+      paintSpring(bar);
+      settleSpring(bar);
+      return;
     }
-  }, [isDragging]);
+    if (spring.raf) return; // already moving: it picks up the new target, keeping its velocity
+    spring.last = performance.now();
+    const step = (now: number) => {
+      const dt = Math.min(1 / 30, (now - spring.last) / 1000);
+      spring.last = now;
+      const damping = 2 * spring.zeta * Math.sqrt(SPRING_STIFFNESS);
+      // Two semi-implicit Euler substeps keep it stable on slow frames.
+      for (let i = 0; i < 2; i++) {
+        const h = dt / 2;
+        spring.v += (SPRING_STIFFNESS * (spring.target - spring.x) - damping * spring.v) * h;
+        spring.x += spring.v * h;
+      }
+      if (Math.abs(spring.v) < 6 && Math.abs(spring.target - spring.x) < 0.5) {
+        spring.x = spring.target;
+        spring.v = 0;
+        spring.raf = 0;
+        paintSpring(bar);
+        settleSpring(bar);
+        return;
+      }
+      paintSpring(bar);
+      spring.raf = requestAnimationFrame(step);
+    };
+    spring.raf = requestAnimationFrame(step);
+  }, [openHeight, paintSpring, settleSpring]);
+
+  useLayoutEffect(() => {
+    if (!menuShown) return;
+    const bar = barRef.current;
+    if (!bar) return;
+    if (!springRef.current.raf) springRef.current.x = bar.offsetHeight;
+    runSpring();
+  }, [isOpen, menuShown, runSpring]);
+
+  useEffect(() => {
+    if (!menuShown) return;
+    window.addEventListener('resize', runSpring);
+    return () => window.removeEventListener('resize', runSpring);
+  }, [menuShown, runSpring]);
+
+  useEffect(() => {
+    const spring = springRef.current;
+    return () => cancelAnimationFrame(spring.raf);
+  }, []);
+
+  useEffect(() => {
+    if (!copied) return;
+    const id = window.setTimeout(() => setCopied(false), COPIED_MS);
+    return () => window.clearTimeout(id);
+  }, [copied]);
+
+  const copyEmail = useCallback(async () => {
+    try {
+      await navigator.clipboard.writeText(EMAIL);
+      setCopied(true);
+      trigger('success');
+    } catch {
+      window.location.href = `mailto:${EMAIL}`;
+    }
+  }, [trigger]);
 
   useEffect(() => {
     if (isAnimating) {
@@ -306,33 +458,28 @@ const Header = () => {
 
   return (
     <header className={styles.header}>
-      <Drawer.Root
-        open={isOpen}
-        onAnimationEnd={() => setIsAnimating(false)}
-        onOpenChange={handleOpenChange}
-        onRelease={() => setIsDragging(false)}
-        onDrag={(_, percentageDragged) => {
-          percentageRef.current = percentageDragged;
-          scheduleDrawerVars();
-          // setState bails out once already true, so no re-render per frame.
-          setIsDragging(true);
+      <div
+        className={cx(styles.scrim, { [styles.scrimShown]: isOpen })}
+        onClick={() => handleOpenChange(false)}
+        aria-hidden
+      />
+      <HeaderBar
+        className={cx(styles.headerWrapper, {
+          [styles.hidden]: concealPill,
+          [styles.liquidEnter]: dropping && !concealPill,
+          [styles.searchExpanded]: searchOpen,
+          [styles.menuActive]: menuShown,
+          [styles.menuOpen]: isOpen
+        })}
+        style={menuShown ? { borderRadius: 'var(--bar-radius, 999px)' } : undefined}
+        frosted={isOpen}
+        blur={menuShown ? MENU_BLUR : undefined}
+        onAnimationEnd={(event) => {
+          if (event.target !== event.currentTarget) return;
+          setDropping(false);
         }}
-        disablePreventScroll
-        noBodyStyles
       >
-        <HeaderBar
-          className={cx(styles.headerWrapper, {
-            [styles.hidden]: concealPill,
-            [styles.liquidEnter]: dropping && !concealPill,
-            [styles.searchExpanded]: searchOpen
-          })}
-          style={isDragging ? { transition: 'none' } : undefined}
-          onAnimationEnd={(event) => {
-            if (event.target !== event.currentTarget) return;
-            setDropping(false);
-          }}
-        >
-          {/*<img className={styles.logo} src="/apple-touch-icon.png" alt="I'm Mason" />*/}
+        <div className={styles.barRow}>
           <div className={styles.lead}>
             <div className={cx(styles.name, { [styles.nameCollapsed]: searchOpen })} aria-hidden={searchOpen}>
               Hi, I'm Mason <span>Wong</span>
@@ -382,12 +529,7 @@ const Header = () => {
               <SearchIcon />
             </button>
 
-            <div
-              className={styles.hamburger}
-              onMouseEnter={handleHamburgerHover}
-              onFocus={handleHamburgerHover}
-              onTouchStart={handleHamburgerHover}
-            >
+            <div className={styles.hamburger}>
               <Hamburger
                 toggled={isOpen}
                 toggle={(openToggle) => {
@@ -400,119 +542,70 @@ const Header = () => {
               />
             </div>
           </div>
-        </HeaderBar>
+        </div>
 
-        {(shouldMountDrawer || isOpen) && (
-          <Drawer.Portal>
-            <Drawer.Overlay className={styles.overlay} />
-            <Drawer.Content className={styles.drawer}>
-              <div className={styles.handle}></div>
-              <div className={styles.container}>
-                <Drawer.Title className={styles.title} />
-                <div className={styles.content}>
-                  <h2 className={styles.contentTitle}>skills</h2>
-                  {INFO.map(({ title, skills, stickers }) => {
-                    return (
-                      <button
-                        key={title}
-                        className={styles.subtitle}
-                        onClick={() => {
-                          setSelectedWork({
-                            name: title,
-                            skills,
-                            stickers,
-                            type: 'info'
-                          });
-                          setStickerQueue(stickers);
-                          trigger('success');
-                        }}
-                      >
-                        {title}
-                        <span className={styles.infoItemCta}>
-                          <img src="/images/icon/plus.svg" alt={`View more ${title}`} />
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-                <div className={styles.content}>
-                  <h2 className={styles.contentTitle}>contact</h2>
-                  <div className={styles.contactItem}>
-                    <a
-                      className={styles.contactItemCta}
-                      href="https://www.linkedin.com/in/masonwongcs/"
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      LinkedIn
-                      <img src="/images/icon/arrow-right.svg" alt={`Open LinkedIn url in new tab`} />
-                    </a>
-                  </div>
-                  <div className={styles.contactItem}>
-                    <a
-                      className={cx(styles.contactItemCta, 'githubCta')}
-                      href="https://github.com/masonwongcs"
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      GitHub
-                      <img src="/images/icon/arrow-right.svg" alt={`Open GitHub url in new tab`} />
-                    </a>
-                  </div>
-                  <div className={styles.contactItem}>
-                    <a
-                      className={styles.contactItemCta}
-                      href={`${BASE_URL}/resume.pdf`}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      Resume
-                      <img src="/images/icon/arrow-right.svg" alt={`Open resume url in new tab`} />
-                    </a>
-                  </div>
-                  <div className={cx(styles.contactItem, styles.email)}>
-                    <a
-                      className={styles.contactItemCta}
-                      href="mailto:hello@masonwongcs.com"
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      hello@masonwongcs.com
-                    </a>
-                  </div>
-                </div>
-                <div className={cx(styles.content, styles.viewSettingContent)}>
-                  <div className={styles.viewSettingCard}>
-                    <div className={styles.viewSettingRow}>
-                      <span className={styles.viewSettingLabel}>experience mode</span>
-                      <div className={styles.viewTabPicker} role="tablist" aria-label="Experience mode">
-                        {(['canvas', 'reading'] as const).map((mode) => {
-                          const isActive = viewMode === mode;
-                          return (
-                            <button
-                              key={mode}
-                              type="button"
-                              role="tab"
-                              aria-selected={isActive}
-                              className={cx(styles.viewTab, { [styles.viewTabActive]: isActive })}
-                              onClick={() => {
-                                setViewMode(mode);
-                                trigger('success');
-                              }}
-                            >
-                              {mode === 'canvas' ? 'Canvas' : 'Reading'}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  </div>
-                </div>
+        {menuShown ? (
+          <div ref={menuRef} id="site-menu" className={styles.menu} data-open={isOpen || undefined} inert={!isOpen}>
+            <p className={styles.menuLabel}>Skills</p>
+            <ul className={styles.menuSkills}>
+              {INFO.map(({ title, skills, stickers }, i) => (
+                <li key={title} style={{ ['--i' as string]: i }}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedWork({ name: title, skills, stickers, type: 'info' });
+                      setStickerQueue(stickers);
+                      trigger('success');
+                    }}
+                  >
+                    {title}
+                  </button>
+                </li>
+              ))}
+            </ul>
+
+            <p className={styles.menuLabel} style={{ ['--i' as string]: INFO.length }}>
+              Contact
+            </p>
+            <ul className={styles.menuLinks} style={{ ['--i' as string]: INFO.length + 1 }}>
+              {LINKS.map(({ label, href }) => (
+                <li key={label}>
+                  <a href={href} target="_blank" rel="noreferrer">
+                    {label}
+                    <span aria-hidden>↗</span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+            <p className={styles.menuEmail} style={{ ['--i' as string]: INFO.length + 2 }}>
+              <a href={`mailto:${EMAIL}`}>{EMAIL}</a>
+              <button type="button" onClick={copyEmail} aria-live="polite">
+                {copied ? 'Copied' : 'Copy'}
+              </button>
+            </p>
+
+            <div className={styles.menuMode} style={{ ['--i' as string]: INFO.length + 3 }}>
+              <span>View</span>
+              <div role="tablist" aria-label="Experience mode">
+                {(['canvas', 'reading'] as const).map((mode) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    role="tab"
+                    aria-selected={viewMode === mode}
+                    onClick={() => {
+                      setViewMode(mode);
+                      trigger('success');
+                    }}
+                  >
+                    {mode === 'canvas' ? 'Canvas' : 'Reading'}
+                  </button>
+                ))}
               </div>
-            </Drawer.Content>
-          </Drawer.Portal>
-        )}
-      </Drawer.Root>
+            </div>
+          </div>
+        ) : null}
+      </HeaderBar>
     </header>
   );
 };
