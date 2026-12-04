@@ -21,8 +21,6 @@ import type { CustomCardConfig, GridItem, OriginCardConfig, Work } from '../type
 const INTRO_SPREAD_RIPPLE_S = 0.42;
 /** Unlock tilt/proximity after spread starts — keep long enough for the spring to settle */
 const INTRO_SPREAD_SAFETY_MS = 1800;
-/** Pull the header in shortly after spread begins — don't wait for the full settle */
-const HEADER_REVEAL_AFTER_SPREAD_MS = 420;
 const INTRO_CLUSTER_ROTATION_RANGE = 32;
 /** Gap between cards joining the load-time stack */
 const STACK_ENTER_GAP_MS = 90;
@@ -415,15 +413,14 @@ export const useIntroSequence = ({
     return () => clearTimeout(timeout);
   }, [shouldSpread, isIntroPlaying]);
 
-  // Reveal header shortly after spread starts (not after the full spring settles)
+  // The island drops in as the cards start to spread, so the two move together.
   useEffect(() => {
-    if (prefersReducedMotion && loaded) {
-      setIntroComplete(true);
+    if (prefersReducedMotion) {
+      if (loaded) setIntroComplete(true);
       return;
     }
     if (!shouldSpread) return;
-    const timeout = setTimeout(() => setIntroComplete(true), HEADER_REVEAL_AFTER_SPREAD_MS);
-    return () => clearTimeout(timeout);
+    setIntroComplete(true);
   }, [shouldSpread, prefersReducedMotion, loaded, setIntroComplete]);
 
   /** Capture a one-shot clustered intro layout for viewport items only (render-time). */

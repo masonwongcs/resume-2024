@@ -1,4 +1,76 @@
+@use 'sass:math';
+
 $lightGrey: rgba(129, 129, 129, 0.4);
+$ease-out-soft: cubic-bezier(0.32, 0.72, 0, 1);
+
+// Island entrance, one sequence: a compact pill drops in from above, settles,
+// holds for a beat, then springs open into the full bar.
+$island-drop: 340ms;
+$island-hold: 80ms;
+$island-grow: 540ms;
+// Springs sampled as linear() easing, each fully settled by its last point:
+// the drop lands with a ~7% bounce, the grow overshoots ~1.5% then eases home. Browsers without linear() use the bezier.
+$spring-drop: linear(0, 0.072, 0.237, 0.433, 0.622, 0.782, 0.904, 0.988, 1.038, 1.062, 1.068, 1.062, 1.051, 1.038, 1.025, 1.014, 1.006, 1.000, 0.997, 0.996, 0.995, 0.996, 0.997, 0.998, 1);
+$spring-grow: linear(0, 0.055, 0.179, 0.331, 0.482, 0.618, 0.732, 0.822, 0.890, 0.939, 0.972, 0.994, 1.006, 1.013, 1.015, 1.015, 1.013, 1.011, 1.009, 1.007, 1.005, 1.003, 1.002, 1.001, 1);
+$island-total: $island-drop + $island-hold + $island-grow;
+$island-landed: math.percentage(math.div($island-drop, $island-total));
+$island-grow-start: math.percentage(math.div($island-drop + $island-hold, $island-total));
+// The label fades in once the bar is partway open.
+$island-content-delay: $island-drop + $island-hold + 140ms;
+
+// Where the compact pill rests: centred on the full bar's vertical middle.
+$island-rest: calc((var(--island-h, 80px) - 37px) / 2);
+
+@keyframes islandMorph {
+  0% {
+    width: 124px;
+    min-width: 124px;
+    max-width: 124px;
+    height: 37px;
+    padding-top: 0;
+    padding-bottom: 0;
+    opacity: 0;
+    transform: translateY(calc(#{$island-rest} - 52px)) scale(0.9);
+    animation-timing-function: cubic-bezier(0.34, 1.3, 0.64, 1);
+    animation-timing-function: $spring-drop;
+  }
+  // Visible almost at once, so the drop reads as fast.
+  #{$island-landed * 0.15} {
+    opacity: 1;
+  }
+  #{$island-landed},
+  #{$island-grow-start} {
+    width: 124px;
+    min-width: 124px;
+    max-width: 124px;
+    height: 37px;
+    padding-top: 0;
+    padding-bottom: 0;
+    opacity: 1;
+    transform: translateY($island-rest) scale(1);
+    animation-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
+    animation-timing-function: $spring-grow;
+  }
+  100% {
+    width: var(--island-w, 500px);
+    min-width: var(--island-w, 500px);
+    max-width: var(--island-w, 500px);
+    height: var(--island-h, 80px);
+    padding-top: 16px;
+    padding-bottom: 16px;
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes islandContent {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
 
 .header {
   position: fixed;
@@ -18,8 +90,9 @@ $lightGrey: rgba(129, 129, 129, 0.4);
     min-width: 400px;
     max-width: 500px;
     display: flex;
-    align-items: center;
-    gap: 8px;
+    // The top row, and the menu below it when the bar opens.
+    flex-direction: column;
+    justify-content: center;
     pointer-events: all;
     opacity: 1;
     transition:
@@ -53,6 +126,42 @@ $lightGrey: rgba(129, 129, 129, 0.4);
       max-width: 90vw;
     }
 
+    // Open as the menu: the pill itself grows to hold it. Height, corners and a
+    // slight squash are driven frame by frame by a spring in Header.tsx.
+    &.menuActive {
+      overflow: hidden;
+      justify-content: flex-start;
+      transform-origin: top center;
+      transition:
+        transform 300ms var(--material-cubic-bezier),
+        opacity 300ms var(--material-cubic-bezier);
+    }
+
+    // A milky layer between the glass and the menu text, so the open menu reads
+    // as a near-solid panel. It's the last child at z -1: above the glass canvas
+    // (also -1, earlier in the DOM), below the text.
+    &.menuActive::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      border-radius: inherit;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.72), rgba(248, 248, 246, 0.86));
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 280ms $ease-out-soft;
+    }
+
+    &.menuOpen::after {
+      opacity: 1;
+    }
+
+    // The search button steps aside while the bar is the menu.
+    &.menuOpen .searchToggle {
+      opacity: 0;
+      pointer-events: none;
+    }
+
     &.searchExpanded {
       max-width: 640px;
 
@@ -66,6 +175,37 @@ $lightGrey: rgba(129, 129, 129, 0.4);
       transform: translateY(calc(-150% + var(--drawer-percentage, 0) * 100% + 1px)) translateZ(1px);
       pointer-events: none;
     }
+
+    // Dynamic Island: a compact capsule springs open, then the label fades in.
+    &.liquidEnter {
+      overflow: hidden;
+      transform-origin: center center;
+      pointer-events: none;
+      transition: none;
+      // Timing lives in the keyframes; each segment sets its own easing.
+      animation: islandMorph $island-total linear both;
+
+      .lead,
+      .controls {
+        animation: islandContent 280ms cubic-bezier(0.32, 0.72, 0, 1) $island-content-delay both;
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        animation: none;
+
+        .lead,
+        .controls {
+          animation: none;
+        }
+      }
+    }
+  }
+
+  .barRow {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
   }
 
   // Shared slot — title and search crossfade/slide in place (no width-collapse jank)
@@ -262,262 +402,212 @@ $lightGrey: rgba(129, 129, 129, 0.4);
   }
 }
 
-.overlay {
+// Dims the page while the bar is open; a tap on it closes the menu.
+.scrim {
   position: fixed;
   inset: 0;
-  background-color: rgba(0, 0, 0, 0.4);
+  z-index: -1;
+  background: rgba(0, 0, 0, 0.14);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 320ms $ease-out-soft;
+
+  &.scrimShown {
+    opacity: 1;
+    pointer-events: auto;
+  }
 }
 
-.drawer {
-  background-color: #fff;
-  height: fit-content;
-  position: fixed;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  outline: none;
-  width: 50vw;
-  min-width: 400px;
-  max-width: 500px;
-  margin: 0 auto;
-  border-radius: 40px 40px 0 0;
-  padding-top: 10px;
+// Menu inside the open bar. Quiet type, no ornaments.
+.menu {
+  $ink: #141414;
+  $muted: rgba(20, 20, 20, 0.45);
 
-  @media screen and (max-width: 480px) {
-    width: 90vw;
-    min-width: auto;
-  }
+  padding: 12px 12px 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  color: $ink;
+  font-family: var(--font-futura), system-ui, sans-serif;
 
-  .container {
-    overflow: auto;
-    max-height: 90svh;
-    padding: 0 40px 20px;
-
-    @media screen and (max-width: 480px) {
-      padding: 0 30px 20px;
-    }
-  }
-
-  .title {
+  &::-webkit-scrollbar {
     display: none;
   }
 
-  .handle {
-    cursor: grab;
-    margin: 0 auto;
-    width: 50%;
-    max-width: 100px;
-    height: 4px;
-    background-color: rgba(0, 0, 0, 0.2);
-    border-radius: 10px;
+  // Each line settles in just behind the growing glass, and leaves first on close.
+  > *,
+  .menuSkills > li {
+    opacity: 0;
+    transform: translateY(6px);
+    transition:
+      opacity 160ms ease,
+      transform 160ms ease;
+  }
 
-    &:active {
-      cursor: grabbing;
+  &[data-open] {
+    > *,
+    .menuSkills > li {
+      opacity: 1;
+      transform: none;
+      transition:
+        opacity 420ms $ease-out-soft calc(140ms + var(--i, 0) * 28ms),
+        transform 520ms $ease-out-soft calc(140ms + var(--i, 0) * 28ms);
+    }
+
+    // The list itself is just a container; its items carry the stagger.
+    > .menuSkills {
+      transition-delay: 0ms;
     }
   }
 
-  .content {
-    padding: 40px 0;
-
-    @media screen and (max-width: 480px) {
-      padding: 20px 0;
-    }
-
-    &:not(:last-child) {
-      border-bottom: 1px solid $lightGrey;
+  @media (prefers-reduced-motion: reduce) {
+    > *,
+    .menuSkills > li {
+      transform: none !important;
     }
   }
 
-  .contentTitle {
-    font-family: var(--font-futura), sans-serif;
-    font-size: 16px;
-    color: $lightGrey;
-  }
-
-  .contactItem,
-  .subtitle {
-    color: #000;
-    font-size: 24px;
-    font-family: var(--font-futura), sans-serif;
-    font-weight: 200;
-    margin-top: 12px;
-    margin-bottom: 24px;
-    display: flex;
-    align-items: center;
-    width: 100%;
-    background-color: transparent;
-    border: 0;
-    outline: none;
-
-    @media screen and (max-width: 480px) {
-      margin-top: 4px;
-      margin-bottom: 4px;
-      font-size: 20px;
-    }
-
-    &:not(:first-child) {
-      margin-top: 40px;
-      @media screen and (max-width: 480px) {
-        margin-top: 20px;
-      }
-    }
-
-    &.email {
-      padding-top: 40px;
-      font-size: 18px;
-      border-top: 1px solid $lightGrey;
-
-      @media screen and (max-width: 480px) {
-        padding-top: 20px;
-      }
-    }
-  }
-
-  .infoItemCta {
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 50%;
-    background-color: transparent;
-    border: 2px solid #000;
-    outline: none;
-    width: 32px;
-    height: 32px;
+  button,
+  a {
     padding: 0;
-    margin-left: auto;
-    transition: transform 200ms var(--material-cubic-bezier);
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-decoration: none;
+    cursor: pointer;
+  }
+}
 
-    @media screen and (max-width: 480px) {
-      width: 24px;
-      height: 24px;
-      border-width: 1px;
+.menuLabel {
+  margin: 44px 0 14px;
+  font-size: 12px;
+  color: rgba(20, 20, 20, 0.45);
+
+  &:first-child {
+    margin-top: 12px;
+  }
+}
+
+.menuSkills {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  button {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    padding: 11px 0;
+    font-size: 28px;
+    line-height: 1.15;
+    text-align: left;
+    transition: opacity 200ms ease;
+
+    @media (max-width: 480px) {
+      padding: 9px 0;
+      font-size: 25px;
     }
 
-    @media not all and (hover: none) {
-      &:hover {
-        transform: scale(1.2);
-      }
+    // A small arrow slides in on hover, so the rows read as tappable.
+    &::after {
+      content: '→';
+      font-size: 18px;
+      opacity: 0;
+      transform: translateX(-6px);
+      transition:
+        opacity 200ms ease,
+        transform 260ms $ease-out-soft;
     }
 
-    > img {
-      width: 24px;
-      @media screen and (max-width: 480px) {
-        width: 20px;
-      }
+    &:hover::after,
+    &:focus-visible::after {
+      opacity: 0.55;
+      transform: none;
     }
   }
 
-  .contactItemCta {
-    display: flex;
-    align-items: center;
-    width: 100%;
+  // Hovering one skill quiets the rest.
+  &:hover button:not(:hover) {
+    opacity: 0.4;
+  }
+}
 
-    > img {
-      margin-left: auto;
-      transition: transform 200ms var(--material-cubic-bezier);
+.menuLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 28px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 16px;
+
+  a {
+    display: inline-flex;
+    gap: 3px;
+
+    span {
+      font-size: 12px;
+      opacity: 0.45;
+      transition:
+        transform 220ms $ease-out-soft,
+        opacity 220ms ease;
     }
+
+    &:hover span {
+      opacity: 1;
+      transform: translate(1px, -1px);
+    }
+  }
+}
+
+.menuEmail {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  margin: 18px 0 0;
+  font-size: 16px;
+
+  a:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  button {
+    font-size: 12px;
+    color: rgba(20, 20, 20, 0.45);
 
     &:hover {
-      > img {
-        transform: translateX(4px);
-      }
+      color: #141414;
     }
   }
+}
 
-  .viewSettingContent {
-    padding-top: 24px;
-    padding-bottom: 4px;
-    border-bottom: 0;
+.menuMode {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-top: 40px;
+  padding-top: 18px;
+  border-top: 1px solid rgba(20, 20, 20, 0.08);
+  font-size: 13px;
 
-    @media screen and (max-width: 480px) {
-      padding-top: 14px;
-    }
+  > span {
+    color: rgba(20, 20, 20, 0.45);
   }
 
-  .viewSettingCard {
-    padding: 14px 16px;
-    margin: 0 -8px;
-    border-radius: 16px;
-    background: rgba(0, 0, 0, 0.025);
-
-    @media screen and (max-width: 480px) {
-      padding: 12px 14px;
-      border-radius: 14px;
-    }
-  }
-
-  .viewSettingRow {
+  div {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 16px;
-    width: 100%;
+    gap: 14px;
   }
 
-  .viewSettingLabel {
-    color: $lightGrey;
-    font-family: var(--font-futura), sans-serif;
-    font-size: 16px;
-    letter-spacing: 0;
-    text-transform: lowercase;
+  button {
+    color: rgba(20, 20, 20, 0.4);
+    transition: color 200ms ease;
 
-    @media screen and (max-width: 480px) {
-      font-size: 14px;
+    &[aria-selected='true'],
+    &:hover {
+      color: #141414;
     }
-  }
-
-  .viewTabPicker {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    flex-shrink: 0;
-    gap: 2px;
-    width: min(100%, 160px);
-    margin-left: auto;
-    padding: 2px;
-    border: 1px solid rgba(0, 0, 0, 0.06);
-    border-radius: 999px;
-    background: rgba(255, 255, 255, 0.55);
-
-    @media screen and (max-width: 480px) {
-      width: min(100%, 140px);
-    }
-  }
-
-  .viewTab {
-    min-height: 30px;
-    padding: 6px 12px;
-    border: 0;
-    border-radius: 999px;
-    background: transparent;
-    color: rgba(0, 0, 0, 0.38);
-    cursor: pointer;
-    font-family: var(--font-futura), sans-serif;
-    font-size: 12px;
-    font-weight: 200;
-    letter-spacing: 0;
-    text-transform: none;
-    transition:
-      color 220ms var(--material-cubic-bezier),
-      background-color 220ms var(--material-cubic-bezier);
-
-    &:focus-visible {
-      outline: 2px solid #252521;
-      outline-offset: 2px;
-    }
-
-    @media screen and (max-width: 480px) {
-      min-height: 28px;
-      padding: 6px 10px;
-      font-size: 12px;
-    }
-  }
-
-  .viewTabActive {
-    background: #fff;
-    color: #000;
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
-    font-family: var(--font-futuraBold), sans-serif;
-    font-weight: 700;
   }
 }

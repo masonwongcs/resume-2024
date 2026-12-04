@@ -11,7 +11,7 @@ import { usePathname } from 'next/navigation';
 
 import { Background, Blob } from '@/components/Background';
 import { FlyoutCSR, InfiniteCanvasCSR } from '@/components/ClientDynamicComponent';
-import { LiquidGlass } from '@/components/Glisse';
+import { GlassFrostToggle, LiquidGlass } from '@/components/Glisse';
 import { Header } from '@/components/Header';
 import {
   type CanvasFocusBridge,
@@ -163,6 +163,7 @@ const LandingExperience = ({ works }: LandingExperienceProps) => {
               </AnimatePresence>
               <FlyoutCSR />
               <Blob />
+              <GlassFrostToggle />
             </motion.div>
           ) : (
             <motion.div

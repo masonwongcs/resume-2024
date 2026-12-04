@@ -25,6 +25,8 @@ import {
   type PanInfo
 } from 'motion/react';
 
+import { corsModeFor } from '@/lib/corsImage';
+
 import { useIsCoverFlowCompact } from './useCoverFlowCompact';
 
 type Direction = 'left' | 'right';
@@ -201,6 +203,7 @@ export interface CoverFlowProps {
 
 const defaultRenderImage = (props: RenderImageProps) => (
   <img
+    crossOrigin={corsModeFor(props.src)}
     src={props.src}
     alt={props.alt}
     width={props.width}

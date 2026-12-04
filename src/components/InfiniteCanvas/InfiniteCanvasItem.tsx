@@ -15,6 +15,7 @@ import {
 } from 'motion/react';
 
 import { isImageCached, markImageLoaded, useImageLoad } from '@/hooks/useImageLoad';
+import { corsModeFor } from '@/lib/corsImage';
 
 import {
   contentToClient,
@@ -963,6 +964,7 @@ const InfiniteCanvasItemComponent: React.FC<InfiniteCanvasItemProps> = ({
         ) : (
           <motion.img
             className={styles.infiniteCanvasItemImage}
+            crossOrigin={corsModeFor(imageSrc)}
             src={imageSrc}
             alt={work.name}
             style={{
