@@ -219,7 +219,6 @@ $island-above: calc(#{$island-rest} - 110px);
     font-size: 18px;
     display: flex;
     align-items: center;
-    gap: 10px;
     white-space: nowrap;
     opacity: 1;
     transform: translateX(0);
@@ -229,20 +228,42 @@ $island-above: calc(#{$island-rest} - 110px);
       transform 380ms var(--material-cubic-bezier) 50ms;
     will-change: opacity, transform;
 
-    &:hover:not(.nameCollapsed) {
+    // Monogram ⇄ full name: the hidden letters grow open (0fr → 1fr) between
+    // the initials, revealed by the clip rather than faded in on their own
+    .nameGrow {
+      display: inline-grid;
+      grid-template-columns: 1fr;
+      transition: grid-template-columns 560ms var(--material-cubic-bezier);
+
       > span {
-        transform: rotate(0) translateX(-4px);
-        opacity: 1;
+        min-width: 0;
+        overflow: hidden;
+        transition:
+          opacity 420ms var(--material-cubic-bezier),
+          transform 560ms var(--material-cubic-bezier);
       }
     }
 
-    > span {
-      font-family: var(--font-futuraBold), sans-serif;
+    .nameVisual {
       display: inline-flex;
-      transform-origin: top left;
-      transform: rotate(10deg);
-      opacity: 0;
-      transition: all 200ms var(--material-cubic-bezier);
+      align-items: center;
+    }
+
+    // Word gap is a spacer inside the clipped span, so it folds away with the
+    // letters (padding wouldn't — it keeps M and W apart; &nbsp; is too wide)
+    .nameGrowFirst > span::after {
+      content: '';
+      display: inline-block;
+      width: 0.28em;
+    }
+
+    :global(html[data-hello-visible]) & .nameGrow {
+      grid-template-columns: 0fr;
+
+      > span {
+        opacity: 0;
+        transform: translateX(-0.25em);
+      }
     }
 
     &.nameCollapsed {

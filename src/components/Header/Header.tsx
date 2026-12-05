@@ -510,7 +510,20 @@ const Header = () => {
         <div className={styles.barRow}>
           <div className={styles.lead}>
             <div className={cx(styles.name, { [styles.nameCollapsed]: searchOpen })} aria-hidden={searchOpen}>
-              Hi, I'm Mason <span>Wong</span>
+              {/* "MW" while the Hello card is on screen (it already says the name);
+                  "ason " and "ong" grow out between the initials once it's panned
+                  away — see [data-hello-visible]. Text is always "Mason Wong". */}
+              <span className="sr-only">Mason Wong</span>
+              <span className={styles.nameVisual} aria-hidden>
+                M
+                <span className={cx(styles.nameGrow, styles.nameGrowFirst)}>
+                  <span>ason</span>
+                </span>
+                W
+                <span className={styles.nameGrow}>
+                  <span>ong</span>
+                </span>
+              </span>
             </div>
 
             <div className={cx(styles.searchField, { [styles.searchFieldVisible]: searchOpen })}>

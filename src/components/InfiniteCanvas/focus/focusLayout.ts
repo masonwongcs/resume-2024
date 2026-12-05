@@ -26,17 +26,38 @@ export const getLiveCellMetrics = () => {
   };
 };
 
+/** Hero focus (Hello card) takes this share of the viewport, centred, with no copy below */
+export const FOCUS_HERO_VIEWPORT_RATIO = 0.68;
+
+type FocusLayoutOptions = {
+  /** Card-only focus: ~50% of the viewport, vertically centred (no description column) */
+  hero?: boolean;
+};
+
+const getHeroDetailWidth = (view: { width: number; height: number }, aspect: number) => {
+  // Mobile keeps the fixed side inset — the swipe shell pads by exactly that amount
+  if (view.width <= 480) return getFocusDetailWidth(view.width);
+  return Math.min(view.width * FOCUS_HERO_VIEWPORT_RATIO, view.height * FOCUS_HERO_VIEWPORT_RATIO * aspect);
+};
+
 export const computeFocusLayout = (
   view: { width: number; height: number; offsetX: number; offsetY: number; zoom: number },
   cellWidth: number,
-  cellHeight: number
+  cellHeight: number,
+  options: FocusLayoutOptions = {}
 ) => {
-  const detailWidth = getFocusDetailWidth(view.width);
+  const detailWidth = options.hero
+    ? getHeroDetailWidth(view, cellWidth / cellHeight)
+    : getFocusDetailWidth(view.width);
   // screenWidth = cellWidth * zoom * cardScale → match detail column
   const cardScale = detailWidth / (cellWidth * view.zoom);
   const scaledScreenHeight = cellHeight * view.zoom * cardScale;
-  // Mobile: fixed inset for scroll room. Desktop: % of viewport height.
-  const cardTopScreenY = view.width <= 480 ? 100 : view.height * 0.15;
+  // Hero: centred. Mobile: fixed inset for scroll room. Desktop: % of viewport height.
+  const cardTopScreenY = options.hero
+    ? Math.max(0, (view.height - scaledScreenHeight) / 2)
+    : view.width <= 480
+      ? 100
+      : view.height * 0.15;
   const cardCenterScreenY = cardTopScreenY + scaledScreenHeight / 2;
   const contentCenterX = view.width / 2 - view.offsetX / view.zoom;
   const contentCenterY = view.height / 2 + (cardCenterScreenY - view.height / 2 - view.offsetY) / view.zoom;
