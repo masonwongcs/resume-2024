@@ -96,6 +96,13 @@ const RoundedRectLoader = () => {
       }}
     >
       <div className={styles.roundedRectangleWrapper}>
+        {/* The pill's fill, as two round caps and a middle: on load the middle
+            collapses and the caps slide together into a circle, all with transforms. */}
+        <span className={styles.pillBody} aria-hidden>
+          <i className={styles.pillCap} />
+          <i className={styles.pillMid} />
+          <i className={styles.pillCap} />
+        </span>
         <svg className={styles.roundedRectangle} viewBox="0 0 185 65">
           <g transform="matrix(1,0,0,1,0.5,0.5)">
             <g transform="matrix(0.836563,0,0,0.686342,-10.6198,-0.821561)">

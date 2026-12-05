@@ -7,14 +7,41 @@
   }
 }
 
-@keyframes loaderPillExit {
-  from {
-    opacity: 1;
-    transform: translateX(-50%) scale(1) translateY(0);
-  }
+// Load done: the pill pulls into a circle (the middle collapses while the caps slide
+// together), shrinks to the header island's circle and falls off the bottom while
+// its twin drops in from the top (Header.module.scss). Everything is a transform,
+// so it keeps running on the GPU through the stall when the grid starts spreading.
+$merge: 300ms;
+$merge-ease: cubic-bezier(0.65, 0, 0.35, 1);
+$cap-travel: 60px; // (184 - 64) / 2
+
+@keyframes pillMidCollapse {
   to {
-    opacity: 0;
-    transform: translateX(-50%) scale(0.94) translateY(10px);
+    scale: 0 1;
+  }
+}
+
+@keyframes pillCapLeft {
+  to {
+    translate: $cap-travel 0;
+  }
+}
+
+@keyframes pillCapRight {
+  to {
+    translate: -$cap-travel 0;
+  }
+}
+
+@keyframes loaderToCircle {
+  to {
+    scale: calc(37 / 64);
+  }
+}
+
+@keyframes loaderFall {
+  to {
+    translate: 0 140px;
   }
 }
 
@@ -58,15 +85,31 @@
   &.loaded {
     // Overlay is transparent now — don't clip-path to the top header (that hard-cuts
     // the bottom progress pill). Fade the pill itself, then the root for unmount.
-    animation: loaded 180ms 0.52s var(--material-cubic-bezier) forwards;
+    // Off screen by now: just let the root finish so the loader unmounts.
+    animation: loaded 100ms 0.66s linear forwards;
 
     .roundedRectangleWrapper {
-      animation: loaderPillExit 0.55s var(--material-cubic-bezier) forwards;
+      animation:
+        loaderToCircle 260ms cubic-bezier(0.32, 0.72, 0, 1) 200ms forwards,
+        loaderFall 380ms cubic-bezier(0.5, 0, 0.75, 0) 260ms forwards;
+
+      // The ring and the percentage clear out first.
+      .roundedRectangle,
+      .progress {
+        animation: loaded 140ms ease-out forwards;
+      }
     }
 
-    .progressWrapper,
-    .pillsWrapper {
-      animation: loaded 0.45s var(--material-cubic-bezier) forwards;
+    .pillMid {
+      animation: pillMidCollapse $merge $merge-ease forwards;
+    }
+
+    .pillCap:first-child {
+      animation: pillCapLeft $merge $merge-ease forwards;
+    }
+
+    .pillCap:last-child {
+      animation: pillCapRight $merge $merge-ease forwards;
     }
 
     @media (prefers-reduced-motion: reduce) {
@@ -140,7 +183,9 @@
   .roundedRectangleWrapper {
     position: absolute;
     left: 50%;
-    transform: translateX(-50%);
+    // Centred with a margin, not a transform: the exit's `scale` applies before
+    // `transform`, so a translateX(-50%) here would pull the shrinking circle sideways.
+    margin-left: -92px; // half of the 184px width
     display: flex;
     align-items: center;
     justify-content: center;
@@ -148,9 +193,43 @@
     width: 184px;
     height: 64px;
     border-radius: 40px;
-    background: color-mix(in srgb, var(--background) 88%, transparent);
-    box-shadow: 0 8px 28px color-mix(in srgb, #000 8%, transparent);
     pointer-events: auto;
+
+    // The shadow follows the merged shape (a box-shadow per part would darken the
+    // overlaps), and stays on so the circle still reads against the page as it falls.
+    .pillBody {
+      position: absolute;
+      inset: 0;
+      filter: drop-shadow(0 6px 16px color-mix(in srgb, #000 12%, transparent));
+    }
+
+    // Opaque, so the parts don't darken where they overlap mid-merge.
+    .pillCap,
+    .pillMid {
+      position: absolute;
+      top: 0;
+      height: 100%;
+      background: var(--background);
+    }
+
+    .pillCap {
+      width: 64px;
+      border-radius: 50%;
+
+      &:first-child {
+        left: 0;
+      }
+
+      &:last-child {
+        right: 0;
+      }
+    }
+
+    .pillMid {
+      left: 32px;
+      right: 32px;
+    }
+
     .roundedRectangle {
       inset: 0;
       position: absolute;
@@ -159,6 +238,7 @@
       }
     }
     .progress {
+      position: relative; // above the pill's fill
       font-size: 24px;
       font-family: var(--font-futuraBold), sans-serif;
     }
