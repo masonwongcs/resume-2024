@@ -542,7 +542,12 @@ const InfiniteCanvas: React.FC<InfiniteCanvasProps> = ({
   const originMarqueeActive =
     !intro.isClusterHold || intro.shouldSpread || (originCardId ? intro.stackEnteredIds.has(originCardId) : false);
 
-  const originInFocus = originPortraitUp;
+  // True from the moment the Hello card starts zooming in until close starts, so
+  // its face changes in step with the morph (and reverses with the zoom-out).
+  // Covers 'settled' directly: originPortraitUp lands a frame after the phase
+  // flips, and that one-frame gap otherwise reverses the face mid-open (blink).
+  const originInFocus =
+    originPortraitUp || (focusedIsOriginCard && (focusPhase === 'in' || focusPhase === 'settled'));
 
   const originCustomContent = useMemo(
     () =>

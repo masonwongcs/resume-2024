@@ -118,3 +118,9 @@ a {
   width: 1110px;
   margin: 0 auto;
 }
+
+// Hello card "More about me" link: set on <html> by OriginHeroCard while the
+// pointer is over it (the focus overlay sits on top and owns the cursor)
+html[data-origin-link-hover] * {
+  cursor: pointer !important;
+}

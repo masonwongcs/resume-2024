@@ -255,7 +255,8 @@ export const FocusOverlay: React.FC<FocusOverlayProps> = ({
                             setFocusCardNode={isCurrent ? bindFocusCardNode : undefined}
                             setFocusImageNode={isCurrent ? setFocusImageNode : undefined}
                           />
-                          {isFocusSettled ? (
+                          {/* Hello card is card-only — no title / copy column */}
+                          {isFocusSettled && !isOriginWork ? (
                             <FocusSwipeCopy
                               work={work}
                               side={side}
@@ -274,7 +275,13 @@ export const FocusOverlay: React.FC<FocusOverlayProps> = ({
                     })
                   ) : (
                     <div className={styles.infiniteCanvasFocusSwipePanel} data-side="current">
-                      <div className={styles.infiniteCanvasFocusCardStage}>
+                      {/* Sized to the current card only: an outgoing slide of another
+                          size (e.g. the larger Hello card) must not push the copy */}
+                      <div
+                        className={styles.infiniteCanvasFocusCardStage}
+                        data-pinned="true"
+                        style={{ height: focusSnapshot.scaledScreenHeight }}
+                      >
                         {useFocusSlidePresence ? (
                           <AnimatePresence mode="sync" initial={false}>
                             <motion.div
@@ -358,7 +365,7 @@ export const FocusOverlay: React.FC<FocusOverlayProps> = ({
                         )}
                       </div>
 
-                      {isFocusSettled ? (
+                      {isFocusSettled && !focusedIsOriginCard ? (
                         <div className={styles.infiniteCanvasFocusCopyStage}>
                           {useFocusSlidePresence ? (
                             <AnimatePresence mode="sync">

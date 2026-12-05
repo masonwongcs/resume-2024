@@ -39,3 +39,4 @@ export type {
   PeerReturnStagger,
   Work
 } from './types';
+export { OriginMarqueeCard } from './OriginMarqueeCard';

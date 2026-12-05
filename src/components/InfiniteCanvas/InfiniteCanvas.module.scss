@@ -185,6 +185,19 @@
     width: 100%;
   }
 
+  // Pinned stage (desktop slide nav): height comes from the current card and the
+  // single track never grows, so an outgoing slide of another size can't shift
+  // the incoming card or push the copy. The card's bottom gap moves to the stage.
+  .infiniteCanvasFocusCardStage[data-pinned='true'] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    margin-bottom: 64px;
+
+    .infiniteCanvasFocusCard {
+      margin-bottom: 0;
+    }
+  }
+
   .infiniteCanvasFocusSlide {
     grid-area: 1 / 1;
     width: 100%;

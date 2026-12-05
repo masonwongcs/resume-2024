@@ -570,7 +570,7 @@ export const useFocusMode = ({
       const originCenterX = originX + cellWidth / 2;
       const originCenterY = originY + cellHeight / 2;
 
-      const layout = computeFocusLayout(view, cellWidth, cellHeight);
+      const layout = computeFocusLayout(view, cellWidth, cellHeight, { hero: Boolean(stored?.isOriginCard) });
 
       focusedIdRef.current = id;
       focusPhaseRef.current = 'in';
@@ -741,7 +741,9 @@ export const useFocusMode = ({
       if (!options?.preserveSwipeX) {
         panCameraToItemIdIfOffscreen(cell.id, true);
       }
-      const layout = computeFocusLayout(viewRef.current, cellWidth, cellHeight);
+      const layout = computeFocusLayout(viewRef.current, cellWidth, cellHeight, {
+        hero: Boolean(cell.isOriginCard)
+      });
       const origin = getGridItemContentCenter(cell);
       const prevId = focusedIdRef.current;
 
@@ -1002,7 +1004,10 @@ export const useFocusMode = ({
     if (!focusSnapshotRef.current || viewRef.current.width <= 0 || viewRef.current.height <= 0) return;
 
     const { cellWidth: liveCellWidth, cellHeight: liveCellHeight } = getLiveCellMetrics();
-    const layout = computeFocusLayout(viewRef.current, liveCellWidth, liveCellHeight);
+    const focusedItemId = focusedIdRef.current;
+    const layout = computeFocusLayout(viewRef.current, liveCellWidth, liveCellHeight, {
+      hero: Boolean(focusedItemId && itemsRef.current.get(focusedItemId)?.isOriginCard)
+    });
     const prev = focusSnapshotRef.current;
     if (
       Math.abs(prev.contentCenterX - layout.contentCenterX) < 0.5 &&
@@ -1019,7 +1024,7 @@ export const useFocusMode = ({
       ...layout
     });
     snapFocusLayoutRef.current = true;
-  }, [focusPhaseRef, viewRef]);
+  }, [focusPhaseRef, viewRef, focusedIdRef, itemsRef]);
 
   const handleOriginActivate = useCallback(() => {
     const id = originCardIdRef.current;

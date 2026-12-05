@@ -1,72 +1,344 @@
-.originHeroCard {
-  position: absolute;
-  inset: 0;
+// Hello card face — plain light card with a one-line greeting in the grid.
+// Expanded (from the moment the focus zoom starts): card surface fades, greeting
+// drifts up, body fades in beneath it. Transitions run both ways, so closing
+// reverses in step with the zoom-out. Opacity + one transform only.
+
+$ease: cubic-bezier(0.22, 1, 0.36, 1);
+$dur: 900ms;
+
+div.originHeroCard {
+  container-type: size;
+  background: transparent;
+  color: #141414;
+  cursor: pointer;
+
+  // Card surface on its own layer so it can fade out when expanded
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background-color: #f6f5f2;
+    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.05);
+    transition: opacity $dur $ease;
+    pointer-events: none;
+  }
+
+  &.isExpanded::before {
+    opacity: 0;
+  }
+
+  // The card stays focused after the click that opened it; once open it's no
+  // longer the control (the name pill is), so drop the browser's focus ring —
+  // it shows as clipped blue edges as soon as any key (Esc, arrows) is pressed
+  &.isExpanded:focus,
+  &.isExpanded:focus-visible {
+    outline: none;
+  }
+}
+
+.stage {
+  // Expanded greeting ≈ body size × 1.2 (read by JS for the lift too)
+  --greeting-scale: 0.34;
+  position: relative;
+  width: 100%;
+  height: 100%;
   display: flex;
   align-items: center;
   justify-content: center;
-  overflow: hidden;
-  pointer-events: auto;
-  background: linear-gradient(145deg, #1a1a1a 0%, #000 100%);
+  font-family: var(--font-futura), sans-serif;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  text-align: center;
+  -webkit-font-smoothing: antialiased;
+}
 
-  :global(.curved-loop-jacket) {
-    min-height: 0;
-    width: 100%;
-    height: 100%;
+// Greeting + body travel together; body hangs below so it never shifts the
+// greeting's centring. Expanded lifts by half the body (--lift, set from JS).
+.block {
+  position: relative;
+  transition: transform $dur $ease;
+  will-change: transform;
+
+  .isExpanded & {
+    transform: translateY(calc(var(--lift, 0px) * -1));
   }
+}
 
-  :global(.curved-loop-svg) {
-    width: 140%;
-    max-width: none;
-    // Keep CSS from overriding SVG user-unit fontSize on <text>
-    font-size: unset;
-    font-family: var(--font-futuraBold), var(--font-futura), sans-serif;
-    fill: #fff;
-    transform: translateZ(0);
-    backface-visibility: hidden;
-    -webkit-font-smoothing: antialiased;
-    text-rendering: geometricPrecision;
+.greeting {
+  margin: 0;
+  font-size: min(8.5cqw, 19cqh);
+  line-height: 1.3;
+  white-space: nowrap;
+  // Shrink from the bottom edge so the gap to the body stays put
+  transform-origin: 50% 100%;
+  transition: transform $dur $ease;
 
-    :global(.custom-text-style) {
-      fill: #fff;
+  .isExpanded & {
+    transform: scale(var(--greeting-scale));
+  }
+}
+
+// Name pill — the leading slot is a portal the Memoji climbs out of
+.namePill {
+  padding: 0.12em 0.55em 0.12em 0.26em;
+  line-height: 1.2;
+}
+
+// Portal = a flat oval hole in the pill's floor, seen at an angle. The Memoji
+// stands in it: everything above the oval's centre line shows, and below that
+// only what is inside the oval, so his body always ends behind the front rim
+// (the cut-out's flat bottom edge is never visible, in any state).
+$hole-rx: 0.72em;
+$hole-ry: 0.2em;
+$hole-cy: 0.25em; // oval centre, above the slot's bottom
+$spring: cubic-bezier(0.34, 1.45, 0.5, 1);
+
+.portal {
+  position: relative;
+  display: inline-block;
+  width: 1.5em;
+  height: 1em;
+  margin: 0 0.2em 0 -0.02em;
+  vertical-align: -0.2em;
+
+  // The hole: dark core, lit back wall, bright front lip
+  &::before {
+    content: '';
+    position: absolute;
+    left: 50%;
+    bottom: $hole-cy - $hole-ry;
+    width: $hole-rx * 2;
+    height: $hole-ry * 2;
+    margin-left: -$hole-rx;
+    border-radius: 50%;
+    background: radial-gradient(ellipse at 50% 70%, #050506 0%, #15141a 55%, #34313d 100%);
+    box-shadow:
+      inset 0 0.05em 0.06em rgba(0, 0, 0, 0.75),
+      0 0.02em 0 0.01em #fff,
+      0 0.03em 0.05em rgba(0, 0, 0, 0.12);
+  }
+}
+
+.portalMask {
+  position: absolute;
+  // Wider than the slot so the head and raised hand never touch its sides
+  left: -0.4em;
+  right: -0.4em;
+  bottom: 0;
+  height: 2.4em;
+  $mask:
+    linear-gradient(#000, #000),
+    radial-gradient(ellipse $hole-rx $hole-ry at 50% calc(100% - #{$hole-cy}), #000 96%, transparent 100%);
+  $size:
+    100% calc(100% - #{$hole-cy}),
+    100% 100%;
+  $pos: top, 0 0;
+  -webkit-mask-image: $mask;
+  mask-image: $mask;
+  -webkit-mask-size: $size;
+  mask-size: $size;
+  -webkit-mask-position: $pos;
+  mask-position: $pos;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+}
+
+// One-time climb out of the hole on mount
+.portalRise {
+  position: absolute;
+  left: 50%;
+  // Bottom edge sits below the front rim, i.e. always hidden
+  bottom: -0.08em;
+  width: 1.42em;
+  margin-left: -0.62em; // nudged right — the head sits left of centre in the cut-out
+  animation: portalRise 1s $spring 0.5s both;
+
+  img {
+    display: block;
+    width: 100%;
+    height: auto;
+    user-select: none;
+    // Grid: sunk a little. Expanded: climbs fully out.
+    transform: translateY(0.14em);
+    transition: transform 800ms $spring;
+
+    .isExpanded & {
+      transform: none;
+      transition-delay: 200ms;
     }
   }
 }
 
-.marqueeText {
-  fill: #fff;
-  font-family: var(--font-futuraBold), var(--font-futura), sans-serif;
-  letter-spacing: 0.02em;
-  -webkit-font-smoothing: antialiased;
-  text-rendering: geometricPrecision;
-}
-
-.portraitWrap {
-  position: absolute;
-  right: 0;
-  left: 0;
-  bottom: 0;
-  z-index: 2;
-  width: 48%;
-  margin-inline: auto;
-  aspect-ratio: 1;
-  height: auto;
-  transform-origin: center bottom;
-  transform: translate3d(0, 100%, 0);
-  transition: transform 420ms var(--material-cubic-bezier);
-  pointer-events: none;
-  will-change: transform;
-
-  &[data-in-focus='true'] {
-    transform: translate3d(0, 0, 0);
+@keyframes portalRise {
+  from {
+    transform: translateY(110%);
+  }
+  to {
+    transform: none;
   }
 }
 
-.portrait {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  object-position: center center;
-  user-select: none;
-  -webkit-user-drag: none;
+.body {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  width: 88cqw;
+  margin-left: -44cqw;
+  padding-top: 3.4cqw;
+  font-size: min(2.4cqw, 4.6cqh);
+  line-height: 1.95;
+  color: rgba(20, 20, 20, 0.82);
+  pointer-events: none;
+
+  .isExpanded & {
+    pointer-events: auto;
+  }
+}
+
+// Hand-broken lines sized to fit one row each on desktop
+.line {
+  margin: 0;
+  white-space: nowrap;
+  opacity: 0;
+  transform: translateY(0.3em);
+  // Collapse: all lines leave together, quickly
+  transition:
+    opacity 280ms ease-out,
+    transform 280ms ease-out;
+
+  .isExpanded & {
+    opacity: 1;
+    transform: none;
+    // Expand: staggered, starting partway into the zoom
+    transition:
+      opacity 700ms $ease,
+      transform 700ms $ease;
+    transition-delay: calc(260ms + var(--i, 0) * 110ms);
+  }
+}
+
+// The name pill is the trigger for the full about text. In the grid it's
+// inert (the whole card is the target); once open it gains a quiet chevron
+// and a hover lift — no extra UI competing with the greeting.
+.nameButton {
+  display: inline-block;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+  cursor: inherit;
+  pointer-events: none;
+  transition: transform 400ms $spring;
+
+  .isExpanded & {
+    cursor: pointer;
+    pointer-events: auto;
+  }
+
+  .isExpanded &:hover,
+  .isExpanded &[data-hovered] {
+    transform: translateY(-0.04em);
+  }
+
+  &:focus-visible {
+    outline: 2px solid rgba(20, 20, 20, 0.3);
+    outline-offset: 3px;
+  }
+
+  > span {
+    transition: box-shadow 300ms ease;
+  }
+
+  .isExpanded &:hover > span,
+  .isExpanded &[data-hovered] > span {
+    box-shadow:
+      inset 0 0 0 1px rgba(0, 0, 0, 0.06),
+      0 0.08em 0.3em rgba(0, 0, 0, 0.08);
+  }
+}
+
+// Collapsed to zero width in the grid; slides open with the expand
+.nameChevron {
+  display: inline-block;
+  overflow: hidden;
+  width: 0;
+  height: 0.42em;
+  margin-left: 0;
+  vertical-align: 0.06em;
+  color: rgba(20, 20, 20, 0.32);
+  opacity: 0;
+  transition:
+    width 300ms $ease,
+    margin 300ms $ease,
+    opacity 200ms ease-out,
+    color 200ms ease,
+    transform 300ms $spring;
+
+  svg {
+    display: block;
+    width: 0.26em;
+    height: 100%;
+  }
+
+  .isExpanded & {
+    width: 0.26em;
+    margin-left: 0.22em;
+    opacity: 1;
+    transition:
+      width 500ms $ease 650ms,
+      margin 500ms $ease 650ms,
+      opacity 400ms $ease 750ms,
+      color 200ms ease,
+      transform 300ms $spring;
+  }
+
+  .isExpanded .nameButton:hover &,
+  .isExpanded .nameButton[data-hovered] & {
+    color: #141414;
+    transform: translateX(0.08em);
+    transition-delay: 0ms;
+  }
+}
+
+.glued {
+  white-space: nowrap;
+}
+
+// Phones: narrow card — larger body type, balanced wrapping
+@media screen and (max-width: 480px) {
+  .stage {
+    --greeting-scale: 0.56;
+  }
+
+  .body {
+    padding-top: 7cqw;
+    font-size: min(4cqw, 7.6cqh);
+    line-height: 1.75;
+  }
+
+  .line {
+    white-space: normal;
+    text-wrap: balance;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  div.originHeroCard::before,
+  .block,
+  .greeting,
+  .line,
+  .isExpanded .line,
+  .portalRise img,
+  .nameChevron,
+  .isExpanded .nameChevron {
+    transition: none;
+  }
+
+  .portalRise {
+    animation: none;
+  }
 }

@@ -161,6 +161,12 @@
     z-index: 1;
     // Match origin face — empty host shouldn't flash the white card placeholder
     background-color: #0a0a0a;
+
+    // Hello face paints its own surface (and fades it out in focus) — a dark
+    // host fill here would show through mid-fade as a grey blink
+    &:has([data-origin-face]) {
+      background-color: transparent;
+    }
     // Cover Flow sets its own scaled perspective; preserve-3d keeps the stage alive
     // when the item parent goes flat on touch.
     transform-style: preserve-3d;
