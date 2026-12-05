@@ -4,15 +4,34 @@
     {
       "name": "dev",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["run", "dev"],
+      "runtimeArgs": [
+        "run",
+        "dev"
+      ],
       "port": 3000,
       "autoPort": true
     },
     {
       "name": "snell-demo",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["--prefix", "/Users/mason/Documents/workspace/snell-glass", "run", "dev"],
+      "runtimeArgs": [
+        "--prefix",
+        "/Users/mason/Documents/workspace/snell-glass",
+        "run",
+        "dev"
+      ],
       "port": 5199
+    },
+    {
+      "name": "snell-test",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "--prefix",
+        "/Users/mason/Documents/workspace/snell-glass-test",
+        "run",
+        "dev"
+      ],
+      "port": 5288
     }
   ]
 }
