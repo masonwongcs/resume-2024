@@ -7,6 +7,12 @@
       "runtimeArgs": ["run", "dev"],
       "port": 3000,
       "autoPort": true
+    },
+    {
+      "name": "snell-demo",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["--prefix", "/Users/mason/Documents/workspace/snell-glass", "run", "dev"],
+      "port": 5199
     }
   ]
 }

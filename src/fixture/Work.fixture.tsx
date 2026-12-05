@@ -241,6 +241,15 @@ const WORK_HISTORY = [
     thumbnail: '/images/work/pulse.jpg',
     description:
       'A personal safety alarm for iPhone. When it fires, Pulse asks if you are okay. Miss the check-in and your Safety Circle of trusted contacts gets a private push. No location tracking. Not an emergency service. Free on the App Store.'
+  },
+  {
+    name: 'snell-glass',
+    url: '/snell-glass',
+    linkLabel: 'Try the live demo',
+    image: '/images/work/snell-glass.jpg',
+    thumbnail: '/images/work/snell-glass.jpg',
+    description:
+      "An open-source liquid glass library for the web, on npm as snell-glass. Instead of a blur, it bends what's behind it the way real glass does: Snell's-law refraction through a curved edge, rainbow dispersion and a rim light that follows the pointer. It works over content that moves, in every browser with WebGL2, Safari included, for React or plain JavaScript."
   }
 ];
 

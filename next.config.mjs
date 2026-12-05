@@ -1,5 +1,12 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // The snell-glass demo is a static Vite build in public/snell-glass (built with base /snell-glass/).
+  async rewrites() {
+    return [
+      { source: '/snell-glass', destination: '/snell-glass/index.html' },
+      { source: '/snell-glass/', destination: '/snell-glass/index.html' }
+    ];
+  },
   webpack(config) {
     // Grab the existing rule that handles SVG imports
     const fileLoaderRule = config.module.rules.find((rule) => rule.test?.test?.('.svg'));
