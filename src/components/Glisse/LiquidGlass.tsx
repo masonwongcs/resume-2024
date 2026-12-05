@@ -343,21 +343,7 @@ const readableImage = (img: HTMLImageElement) => {
 // drawing into that box makes the picture inside the pill jump in size.
 const flatBox = (el: HTMLElement | SVGSVGElement) => {
   const rect = el.getBoundingClientRect();
-  let scale = 1;
-  let tilt = false;
-  let node: Element | null = el;
-  while (node) {
-    const transform = getComputedStyle(node).transform;
-    if (transform && transform !== 'none') {
-      const matrix = new DOMMatrix(transform);
-      if (!matrix.is2D) tilt = true;
-      else {
-        const next = Math.hypot(matrix.a, matrix.b);
-        if (next > 0.001) scale *= next;
-      }
-    }
-    node = node.parentElement;
-  }
+  const { scale, tilt } = chainOf(el);
   if (!tilt) return { x: rect.left, y: rect.top, w: rect.width, h: rect.height };
   const w = (el instanceof HTMLElement ? el.offsetWidth : el.width.baseVal.value || rect.width) * scale;
   const h = (el instanceof HTMLElement ? el.offsetHeight : el.height.baseVal.value || rect.height) * scale;
@@ -369,18 +355,21 @@ const flatBox = (el: HTMLElement | SVGSVGElement) => {
 type ClipCandidate = { node: HTMLElement; radius: number };
 
 // Every ancestor that hides overflow, rounded or not. They don't change while a
-// card is mounted, so the style walk runs when the scene is rebuilt.
-const clipCandidates = (el: HTMLElement): ClipCandidate[] => {
-  const found: ClipCandidate[] = [];
-  let node: HTMLElement | null = el.parentElement;
-  while (node && node !== document.body) {
-    const style = getComputedStyle(node);
-    const clips = /hidden|clip/.test(style.overflowX) || /hidden|clip/.test(style.overflowY);
-    if (clips) found.push({ node, radius: parseFloat(style.borderTopLeftRadius) || 0 });
-    node = node.parentElement;
-  }
+// card is mounted, so the style walk runs when the scene is rebuilt. Memoized per
+// rebuild: cards share their outer ancestors, so each is inspected once.
+const clipMemo = new Map<HTMLElement, ClipCandidate[]>();
+const clipsFrom = (node: HTMLElement | null): ClipCandidate[] => {
+  if (!node || node === document.body) return [];
+  const cached = clipMemo.get(node);
+  if (cached) return cached;
+  const style = getComputedStyle(node);
+  const clips = /hidden|clip/.test(style.overflowX) || /hidden|clip/.test(style.overflowY);
+  const outer = clipsFrom(node.parentElement);
+  const found = clips ? [{ node, radius: parseFloat(style.borderTopLeftRadius) || 0 }, ...outer] : outer;
+  clipMemo.set(node, found);
   return found;
 };
+const clipCandidates = (el: HTMLElement): ClipCandidate[] => clipsFrom(el.parentElement);
 
 // Intersects the canvas clip with each overflow box that actually cuts into the
 // picture. Boxes that fully contain it (rounded corners included) are skipped.
@@ -417,46 +406,77 @@ type ChainInfo = {
   brightness: number;
   /** z-index of the nearest ancestor that sets one, so stacked cards paint in order */
   z: number;
+  zFound: boolean;
   /** Outermost ancestor turned far in 3D, or mirrored; flatBox can't draw those */
   warp: HTMLElement | null;
+  /** Product of the 2D scales up the chain, and whether any ancestor turns in 3D (for flatBox) */
+  scale: number;
+  tilt: boolean;
 };
 
-const inspectChain = (el: HTMLElement): ChainInfo => {
-  let opacity = 1;
-  let brightness = 1;
-  let z = 0;
-  let zFound = false;
-  let warp: HTMLElement | null = null;
-  let node: HTMLElement | null = el;
-  while (node && node !== document.body) {
-    const style = getComputedStyle(node);
+const ROOT_CHAIN: ChainInfo = { opacity: 1, brightness: 1, z: 0, zFound: false, warp: null, scale: 1, tilt: false };
+
+// Ancestor walks, memoized for one render. Cards share most of their ancestors, and
+// flatBox and inspectChain read the same chain, so each element's computed style is
+// read once per render instead of once per walk that passes through it. Cleared at
+// the start of every render, so animated styles are always current.
+const chainCache = new Map<Element, ChainInfo>();
+
+const chainOf = (el: Element | null): ChainInfo => {
+  if (!el) return ROOT_CHAIN;
+  const cached = chainCache.get(el);
+  if (cached) return cached;
+  const parent = chainOf(el.parentElement);
+  const style = getComputedStyle(el);
+  let scale = parent.scale;
+  let tilt = parent.tilt;
+  let ownWarp = false;
+  const transform = style.transform;
+  if (transform && transform !== 'none') {
+    const m = new DOMMatrix(transform);
+    if (m.is2D) {
+      const next = Math.hypot(m.a, m.b);
+      if (next > 0.001) scale *= next;
+      if (m.a * m.d - m.b * m.c < 0) ownWarp = true;
+    } else {
+      tilt = true;
+      // How far the X/Y axes turn out of the screen, ignoring uniform scale.
+      // The hover tilt stays well under the threshold; Cover Flow's fan doesn't.
+      const turnX = Math.abs(m.m11) / (Math.hypot(m.m11, m.m12, m.m13) || 1);
+      const turnY = Math.abs(m.m22) / (Math.hypot(m.m21, m.m22, m.m23) || 1);
+      if (turnX < 0.95 || turnY < 0.95) ownWarp = true;
+    }
+  }
+  let info: ChainInfo;
+  // The page root and body only count for the flatBox scale, as before.
+  if (el === document.body || el === document.documentElement) {
+    info = { ...ROOT_CHAIN, scale, tilt };
+  } else {
+    let opacity = parent.opacity;
     const o = parseFloat(style.opacity);
     if (Number.isFinite(o)) opacity *= o;
+    let brightness = parent.brightness;
     if (style.filter && style.filter !== 'none') {
       const match = /brightness\(([\d.]+)(%?)\)/.exec(style.filter);
       if (match) brightness *= parseFloat(match[1]) / (match[2] ? 100 : 1);
     }
-    if (!zFound && style.zIndex !== 'auto') {
-      z = Number(style.zIndex) || 0;
-      zFound = true;
-    }
-    const transform = style.transform;
-    if (transform && transform !== 'none') {
-      const m = new DOMMatrix(transform);
-      if (m.is2D) {
-        if (m.a * m.d - m.b * m.c < 0) warp = node;
-      } else {
-        // How far the X/Y axes turn out of the screen, ignoring uniform scale.
-        // The hover tilt stays well under the threshold; Cover Flow's fan doesn't.
-        const turnX = Math.abs(m.m11) / (Math.hypot(m.m11, m.m12, m.m13) || 1);
-        const turnY = Math.abs(m.m22) / (Math.hypot(m.m21, m.m22, m.m23) || 1);
-        if (turnX < 0.95 || turnY < 0.95) warp = node;
-      }
-    }
-    node = node.parentElement;
+    // The nearest z-index wins; the outermost warped ancestor wins.
+    const zOwn = style.zIndex !== 'auto';
+    info = {
+      opacity,
+      brightness,
+      z: zOwn ? Number(style.zIndex) || 0 : parent.z,
+      zFound: zOwn || parent.zFound,
+      warp: parent.warp ?? (ownWarp && el instanceof HTMLElement ? el : null),
+      scale,
+      tilt
+    };
   }
-  return { opacity, brightness, z, warp };
+  chainCache.set(el, info);
+  return info;
 };
+
+const inspectChain = (el: HTMLElement): ChainInfo => chainOf(el);
 
 // Canvas 2D can't draw with perspective, and no API returns an element's
 // projected corners in every browser. Four zero-size markers pinned to the
@@ -672,20 +692,23 @@ const paintHelloCard = (
 
 // The color wash is fixed with a negative z-index, but it sits after the cards
 // in the document. Document order would paint it over the cards inside the pill.
-const paintsBehind = (el: HTMLElement) => {
-  let behind = false;
-  let node: HTMLElement | null = el;
-  while (node && node !== document.documentElement) {
+// The outermost ancestor with a non-zero z-index decides. Memoized per rebuild.
+const behindMemo = new Map<HTMLElement, boolean | null>();
+const stackSide = (node: HTMLElement | null): boolean | null => {
+  if (!node || node === document.documentElement) return null;
+  const cached = behindMemo.get(node);
+  if (cached !== undefined) return cached;
+  const outer = stackSide(node.parentElement);
+  let side = outer;
+  if (side === null) {
     const z = getComputedStyle(node).zIndex;
-    if (z !== 'auto') {
-      const n = Number(z);
-      if (n < 0) behind = true;
-      else if (n > 0) behind = false;
-    }
-    node = node.parentElement;
+    const n = z === 'auto' ? 0 : Number(z);
+    side = n < 0 ? true : n > 0 ? false : null;
   }
-  return behind;
+  behindMemo.set(node, side);
+  return side;
 };
+const paintsBehind = (el: HTMLElement) => stackSide(el) ?? false;
 
 // Splits on commas that aren't inside parentheses.
 const splitTop = (value: string) => {
@@ -844,6 +867,8 @@ const scene: {
 const SCENE_TTL_MS = 1000;
 
 const rebuildScene = () => {
+  clipMemo.clear();
+  behindMemo.clear();
   const behind: SceneEntry[] = [];
   const front: SceneEntry[] = [];
   const nodes: HTMLElement[] = [];
@@ -881,6 +906,9 @@ const rebuildScene = () => {
   scene.host = clipHost instanceof HTMLElement ? clipHost : scene.card;
   scene.hostRadius = scene.host ? parseFloat(getComputedStyle(scene.host).borderTopLeftRadius) : NaN;
 
+  // Let the memos' elements go once the scene holds what it needs.
+  clipMemo.clear();
+  behindMemo.clear();
   scene.dirty = false;
   scene.builtAt = performance.now();
 };
@@ -1158,6 +1186,7 @@ const LiquidGlass = (props: LiquidGlassProps) => {
 
     const render = () => {
       if (!running || gl.isContextLost()) return;
+      chainCache.clear();
       const rect = root.getBoundingClientRect();
       if (rect.width < 2 || rect.height < 2 || !captureCtx) return;
       // Hidden header slides off the top; the recenter pill can sit below the fold.
