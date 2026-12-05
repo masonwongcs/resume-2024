@@ -555,103 +555,61 @@ const drawQuad = (
   }
 };
 
-// The Hello face is an SVG marquee on a dark div. Canvas can't sample live SVG,
-// so the marquee is redrawn with canvas text, glyph by glyph, at the positions
-// and angles the browser laid the textPath out at. It stays sharp and in step
-// with the real text, unlike an SVG snapshot (lagging, and rasterized at the
-// wrong size).
-// Scripts whose letters change shape in context (Thai, Devanagari, Tamil,
-// Arabic, Hebrew) are drawn a word at a time so their shaping survives.
-const SIMPLE_SCRIPT =
-  /^[\p{Script=Latin}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Cyrillic}\p{Script=Greek}\p{P}\p{N}\p{Z}\u00B7]*$/u;
+// The Hello face is DOM (light surface, greeting text, a white name pill and a
+// Memoji climbing out of a portal), which canvas can't sample. It's redrawn
+// from live layout: the surface, then each text run, pill and picture at the
+// boxes the browser put them in. Only the greeting is drawn — the body copy is
+// hidden in the grid, and the pill sits over the page header only there.
+const HELLO_SURFACE = '#f6f5f2';
+const HELLO_INK = '#141414';
 
-const paintMarquee = (ctx: CanvasRenderingContext2D, svg: SVGSVGElement) => {
-  const textPath = svg.querySelector('textPath');
-  const textEl = textPath?.parentElement;
-  if (!textPath || !(textEl instanceof SVGTextElement)) return;
-  const content = textEl.textContent ?? '';
-  const count = textEl.getNumberOfChars();
-  if (!content || count === 0) return;
-  const ctm = svg.getScreenCTM();
-  if (!ctm) return;
+const helloParts = (card: HTMLElement) => {
+  const greeting = card.querySelector<HTMLElement>('[class*="greeting"]');
+  const pill = greeting?.querySelector<HTMLElement>('[data-pill]') ?? null;
+  const memoji = greeting?.querySelector<HTMLImageElement>('[class*="portalRise"] img') ?? null;
+  const mask = greeting?.querySelector<HTMLElement>('[class*="portalMask"]') ?? null;
+  const portal = mask?.parentElement ?? null;
+  const expanded = card.className.includes('isExpanded');
+  return { greeting, pill, memoji, mask, portal, expanded };
+};
 
-  const style = getComputedStyle(textEl);
-  const fontSize = parseFloat(textEl.getAttribute('font-size') ?? '') || parseFloat(style.fontSize) || 16;
-  ctx.save();
-  // ctx already maps page px into the capture; this adds the SVG's user space.
-  ctx.transform(ctm.a, ctm.b, ctm.c, ctm.d, ctm.e, ctm.f);
-  ctx.font = `${style.fontWeight || 700} ${fontSize}px ${style.fontFamily || 'sans-serif'}`;
-  ctx.fillStyle = style.fill && style.fill !== 'none' ? style.fill : '#fff';
-  ctx.textBaseline = 'alphabetic';
-
-  const glyph = (text: string, at: DOMPoint, deg: number, align: CanvasTextAlign) => {
-    ctx.save();
-    ctx.translate(at.x, at.y);
-    ctx.rotate((deg * Math.PI) / 180);
-    ctx.textAlign = align;
-    ctx.fillText(text, 0, 0);
-    ctx.restore();
-  };
-
-  // Words with their trailing space; indices are UTF-16 offsets, as the SVG API uses.
-  const words = content.match(/[^\s\u00A0]+|[\s\u00A0]+/g) ?? [];
-  let index = 0;
-  try {
-    for (const word of words) {
-      const from = index;
-      index += word.length;
-      if (!word.trim() || from >= count) continue;
-      const to = Math.min(index, count) - 1;
-      if (SIMPLE_SCRIPT.test(word)) {
-        for (let i = from; i <= to; i++) {
-          const code = content.charCodeAt(i);
-          // The low half of a surrogate pair belongs to the glyph before it.
-          if (code >= 0xdc00 && code <= 0xdfff) continue;
-          const wide = code >= 0xd800 && code <= 0xdbff;
-          glyph(
-            content.slice(i, wide ? i + 2 : i + 1),
-            textEl.getStartPositionOfChar(i),
-            textEl.getRotationOfChar(i),
-            'left'
-          );
-        }
-      } else {
-        // Centre the whole word between where its first and last glyphs sit,
-        // which works for right-to-left words too.
-        const a = textEl.getStartPositionOfChar(from);
-        const b = textEl.getEndPositionOfChar(to);
-        const mid = new DOMPoint((a.x + b.x) / 2, (a.y + b.y) / 2);
-        let deg = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
-        if (deg > 90) deg -= 180;
-        if (deg < -90) deg += 180;
-        glyph(word, mid, deg, 'center');
-      }
-    }
-  } catch {
-    // Glyphs scrolled off the path throw; whatever drew so far is fine.
+// Text runs of the greeting ("Hi, I'm" and "Mason"), with their screen boxes
+const helloTextRuns = (greeting: HTMLElement) => {
+  const runs: { text: string; rect: DOMRect }[] = [];
+  const walker = document.createTreeWalker(greeting, NodeFilter.SHOW_TEXT);
+  const range = document.createRange();
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const text = node.textContent?.trim();
+    if (!text) continue;
+    // Hidden helpers (screen-reader text, the chevron's svg) have no glyphs
+    const parent = node.parentElement;
+    if (!parent || parent.closest('[aria-hidden="true"]')) continue;
+    range.selectNodeContents(node);
+    const rect = range.getBoundingClientRect();
+    if (rect.width > 0 && rect.height > 0) runs.push({ text, rect });
   }
-  ctx.restore();
+  return runs;
 };
 
 // What the Hello card contributes to a capture, as a fingerprint string; empty
-// when it isn't under the pill. The marquee's offset changes every frame it scrolls.
+// when it isn't under the pill. The Memoji rises on load and the card zooms.
 const helloSignature = (viewLeft: number, viewTop: number, viewRight: number, viewBottom: number) => {
   const { card, host } = scene;
   if (!card || !host || !host.isConnected) return '';
   const r = host.getBoundingClientRect();
   if (!intersects(r, viewLeft, viewTop, viewRight, viewBottom)) return '';
-  const textPath = card.querySelector('textPath');
-  const portrait = card.querySelector('[class*="portraitWrap"][data-in-focus="true"] img');
-  const pose = portrait?.getBoundingClientRect();
+  const { pill, memoji, expanded } = helloParts(card);
+  const p = pill?.getBoundingClientRect();
+  const m = memoji?.getBoundingClientRect();
   return [
     'hello',
     q(r.left),
     q(r.top),
     q(r.width),
     q(r.height),
-    textPath?.getAttribute('startOffset') ?? '',
-    textPath?.textContent?.length ?? 0,
-    pose ? `${q(pose.left)},${q(pose.top)},${q(pose.width)}` : ''
+    expanded ? 'open' : '',
+    p ? `${q(p.left)},${q(p.top)},${q(p.width)}` : '',
+    m ? `${q(m.left)},${q(m.top)},${q(m.width)}` : ''
   ].join(',');
 };
 
@@ -668,6 +626,9 @@ const paintHelloCard = (
   if (!intersects(host.getBoundingClientRect(), viewLeft, viewTop, viewRight, viewBottom)) return;
   const rect = flatBox(host);
   if (rect.w < 2 || rect.h < 2) return;
+  const { greeting, pill, memoji, portal, expanded } = helloParts(card);
+  // Open, the surface has faded away and the copy may overflow the card
+  if (expanded) return;
 
   const radius = scene.hostRadius;
   const fit = host.offsetWidth > 0 ? rect.w / host.offsetWidth : 1;
@@ -676,16 +637,69 @@ const paintHelloCard = (
   ctx.beginPath();
   ctx.roundRect(rect.x, rect.y, rect.w, rect.h, r);
   ctx.clip();
-  ctx.fillStyle = '#0c0c0c';
+  ctx.fillStyle = HELLO_SURFACE;
   ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
 
-  const svg = card.querySelector('svg.curved-loop-svg') ?? card.querySelector('svg');
-  if (svg instanceof SVGSVGElement) paintMarquee(ctx, svg);
+  if (greeting) {
+    const style = getComputedStyle(greeting);
+    // Layout font size × how much the canvas zoom scales the card on screen
+    const fontPx = parseFloat(style.fontSize) * fit;
 
-  const portrait = card.querySelector('[class*="portraitWrap"][data-in-focus="true"] img');
-  if (portrait instanceof HTMLImageElement && portrait.complete && portrait.naturalWidth > 0) {
-    const pose = portrait.getBoundingClientRect();
-    ctx.drawImage(portrait, pose.left, pose.top, pose.width, pose.height);
+    if (pill) {
+      const p = pill.getBoundingClientRect();
+      ctx.fillStyle = '#fff';
+      ctx.beginPath();
+      ctx.roundRect(p.left, p.top, p.width, p.height, p.height / 2);
+      ctx.fill();
+    }
+
+    // Portal hole + Memoji. Geometry mirrors OriginHeroCard.module.scss:
+    // an oval (rx 0.72em, ry 0.2em) centred 0.25em above the slot's bottom;
+    // the Memoji shows above the oval's centre line plus inside the oval.
+    if (portal) {
+      const slot = portal.getBoundingClientRect();
+      const em = fontPx;
+      const cx = slot.left + slot.width / 2;
+      const cy = slot.bottom - 0.25 * em;
+      const rx = 0.72 * em;
+      const ry = 0.2 * em;
+
+      // Bright front lip, then the dark hole
+      ctx.fillStyle = '#fff';
+      ctx.beginPath();
+      ctx.ellipse(cx, cy + 0.025 * em, rx + 0.01 * em, ry + 0.01 * em, 0, 0, Math.PI * 2);
+      ctx.fill();
+      const hole = ctx.createRadialGradient(cx, cy + ry * 0.4, 0, cx, cy + ry * 0.4, rx);
+      hole.addColorStop(0, '#050506');
+      hole.addColorStop(0.55, '#15141a');
+      hole.addColorStop(1, '#34313d');
+      ctx.fillStyle = hole;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (memoji && memoji.complete && memoji.naturalWidth > 0) {
+        const pose = memoji.getBoundingClientRect();
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(slot.left - em, slot.bottom - 3 * em, slot.width + 2 * em, 3 * em - 0.25 * em);
+        ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+        ctx.clip();
+        ctx.drawImage(memoji, pose.left, pose.top, pose.width, pose.height);
+        ctx.restore();
+      }
+    }
+
+    ctx.fillStyle = HELLO_INK;
+    ctx.font = `${style.fontWeight || 500} ${fontPx}px ${style.fontFamily || 'sans-serif'}`;
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+    if ('letterSpacing' in ctx) {
+      (ctx as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = `${-0.02 * fontPx}px`;
+    }
+    helloTextRuns(greeting).forEach(({ text, rect: t }) => {
+      ctx.fillText(text, t.left, t.top + t.height / 2);
+    });
   }
   ctx.restore();
 };

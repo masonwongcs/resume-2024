@@ -88,6 +88,11 @@
     border: var(--card-border-width) solid transparent;
     z-index: 1;
 
+    // See .infiniteCanvasItemCustom — opened Hello card may overflow its box
+    &:has([data-origin-face][data-expanded]) {
+      overflow: visible;
+    }
+
     @media (hover: hover) and (pointer: fine) {
       will-change: transform, opacity;
     }
@@ -166,6 +171,11 @@
     // host fill here would show through mid-fade as a grey blink
     &:has([data-origin-face]) {
       background-color: transparent;
+    }
+    // Opened Hello card: its surface is faded out and the copy can be taller
+    // than the card (big phone type) — don't clip it to the card box
+    &:has([data-origin-face][data-expanded]) {
+      overflow: visible;
     }
     // Cover Flow sets its own scaled perspective; preserve-3d keeps the stage alive
     // when the item parent goes flat on touch.

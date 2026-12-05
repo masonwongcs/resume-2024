@@ -28,6 +28,11 @@ div.originHeroCard {
     opacity: 0;
   }
 
+  // Surface is gone once open, so let the (larger) copy spill past the card box
+  &.isExpanded {
+    overflow: visible;
+  }
+
   // The card stays focused after the click that opened it; once open it's no
   // longer the control (the name pill is), so drop the browser's focus ring —
   // it shows as clipped blue edges as soon as any key (Esc, arrows) is pressed
@@ -311,13 +316,17 @@ $spring: cubic-bezier(0.34, 1.45, 0.5, 1);
 // Phones: narrow card — larger body type, balanced wrapping
 @media screen and (max-width: 480px) {
   .stage {
-    --greeting-scale: 0.56;
+    // Phone: the card is small on screen, so the greeting shrinks less
+    --greeting-scale: 0.9;
   }
 
   .body {
-    padding-top: 7cqw;
-    font-size: min(4cqw, 7.6cqh);
-    line-height: 1.75;
+    width: 94cqw;
+    margin-left: -47cqw;
+    padding-top: 9cqw;
+    // ≈20px on a 375px-wide phone
+    font-size: min(6.1cqw, 12cqh);
+    line-height: 2;
   }
 
   .line {

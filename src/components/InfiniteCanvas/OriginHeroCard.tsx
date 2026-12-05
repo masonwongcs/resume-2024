@@ -192,7 +192,13 @@ export const OriginHeroCard = ({ onActivate, inFocus = false }: OriginCardRender
       aria-label="Hello — about Mason Wong"
     >
       {/* data-origin-face lets the canvas host drop its dark fill (see InfiniteCanvasItem) */}
-      <div ref={stageRef} className={styles.stage} data-origin-face>
+      <div
+        ref={stageRef}
+        className={styles.stage}
+        data-origin-face
+        // Lets the canvas host stop clipping while open (InfiniteCanvasItem)
+        data-expanded={inFocus ? '' : undefined}
+      >
         <div className={styles.block}>
           <p ref={greetingRef} className={styles.greeting}>
             Hi, I&apos;m{' '}
