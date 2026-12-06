@@ -546,8 +546,16 @@ const InfiniteCanvas: React.FC<InfiniteCanvasProps> = ({
   // its face changes in step with the morph (and reverses with the zoom-out).
   // Covers 'settled' directly: originPortraitUp lands a frame after the phase
   // flips, and that one-frame gap otherwise reverses the face mid-open (blink).
+  // Phone gallery: when Hello sits next to the open card it slides in as a peek,
+  // so keep it in its open layout — otherwise it arrives collapsed and plays the
+  // whole expand morph after the swipe lands (reads as a layout shift)
+  const originIsGalleryNeighbour =
+    useFocusSwipeGallery &&
+    Boolean(originCardKey) &&
+    [focusAdjacentWorks.prev, focusAdjacentWorks.next].some((w) => w && getWorkKey(w) === originCardKey);
   const originInFocus =
-    originPortraitUp || (focusedIsOriginCard && (focusPhase === 'in' || focusPhase === 'settled'));
+    originPortraitUp ||
+    ((focusedIsOriginCard || originIsGalleryNeighbour) && (focusPhase === 'in' || focusPhase === 'settled'));
 
   const originCustomContent = useMemo(
     () =>

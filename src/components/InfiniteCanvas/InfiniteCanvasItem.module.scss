@@ -93,6 +93,18 @@
       overflow: visible;
     }
 
+    // Hello face is flat text that gets zoomed ~2× when opened: a 3D context /
+    // hidden backface makes it its own layer, rasterised at grid size → blurry
+    // (extra class so it outranks the touch rule's :has(.infiniteCanvasItemCustom))
+    // !important: the tilt writes transform-style / a perspective transform inline
+    &:has(.infiniteCanvasItemCustom [data-origin-face]) {
+      transform-style: flat !important;
+      backface-visibility: visible;
+    }
+    &:has(.infiniteCanvasItemCustom [data-origin-face][data-expanded]) {
+      transform: none !important;
+    }
+
     @media (hover: hover) and (pointer: fine) {
       will-change: transform, opacity;
     }
@@ -180,6 +192,10 @@
     // Cover Flow sets its own scaled perspective; preserve-3d keeps the stage alive
     // when the item parent goes flat on touch.
     transform-style: preserve-3d;
+    // …but the Hello face stays flat (see .infiniteCanvasItemInner)
+    &:has([data-origin-face]) {
+      transform-style: flat;
+    }
   }
 
   .infiniteCanvasItemShine {

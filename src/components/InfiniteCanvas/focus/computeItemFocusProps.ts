@@ -116,7 +116,12 @@ export const computeItemFocusProps = ({
     // Ride with the peek as the live Hello face — no static-image blink on land
     focusMode = 'focused';
     focusX = focusSnapshot.contentCenterX - cellWidth / 2;
-    focusY = focusSnapshot.contentCenterY - cellHeight / 2;
+    // Sit at Hello's own (centred) seat, not the open work card's, so landing
+    // the swipe doesn't move it. Screen → content space: ÷ canvas zoom, which
+    // falls out of cardScale = detailWidth / (cellWidth · zoom).
+    const zoom = focusSnapshot.detailWidth / (cellWidth * focusSnapshot.cardScale) || 1;
+    const seatDy = (focusSnapshot.heroCardTopScreenY - focusSnapshot.cardTopScreenY) / zoom;
+    focusY = focusSnapshot.contentCenterY - cellHeight / 2 + seatDy;
     focusScale = focusSnapshot.cardScale;
     focusOpacity = showFocusSwipePeeks ? 1 : 0;
     focusImmediate = true;

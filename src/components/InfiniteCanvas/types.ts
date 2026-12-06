@@ -157,6 +157,9 @@ export interface FocusSnapshot {
   detailWidth: number;
   scaledScreenHeight: number;
   cardTopScreenY: number;
+  /** Card top for the Hello (hero) seat vs a work seat — phone swipe panels use their own */
+  heroCardTopScreenY: number;
+  workCardTopScreenY: number;
 }
 
 /** Morph canvas → swap to HTML → reverse handoff → card home → peers home */

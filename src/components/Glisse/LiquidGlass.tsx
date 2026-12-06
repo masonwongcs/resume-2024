@@ -560,7 +560,8 @@ const drawQuad = (
 // from live layout: the surface, then each text run, pill and picture at the
 // boxes the browser put them in. Only the greeting is drawn — the body copy is
 // hidden in the grid, and the pill sits over the page header only there.
-const HELLO_SURFACE = '#f6f5f2';
+const HELLO_SURFACE = '#fff';
+const HELLO_PILL = '#fff';
 const HELLO_INK = '#141414';
 
 const helloParts = (card: HTMLElement) => {
@@ -570,7 +571,8 @@ const helloParts = (card: HTMLElement) => {
   const mask = greeting?.querySelector<HTMLElement>('[class*="portalMask"]') ?? null;
   const portal = mask?.parentElement ?? null;
   const expanded = card.className.includes('isExpanded');
-  return { greeting, pill, memoji, mask, portal, expanded };
+  const glow = card.querySelector<HTMLCanvasElement>('canvas[data-ascii-glow]');
+  return { greeting, pill, memoji, mask, portal, expanded, glow };
 };
 
 // Text runs of the greeting ("Hi, I'm" and "Mason"), with their screen boxes
@@ -598,7 +600,7 @@ const helloSignature = (viewLeft: number, viewTop: number, viewRight: number, vi
   if (!card || !host || !host.isConnected) return '';
   const r = host.getBoundingClientRect();
   if (!intersects(r, viewLeft, viewTop, viewRight, viewBottom)) return '';
-  const { pill, memoji, expanded } = helloParts(card);
+  const { pill, memoji, expanded, glow } = helloParts(card);
   const p = pill?.getBoundingClientRect();
   const m = memoji?.getBoundingClientRect();
   return [
@@ -609,7 +611,9 @@ const helloSignature = (viewLeft: number, viewTop: number, viewRight: number, vi
     q(r.height),
     expanded ? 'open' : '',
     p ? `${q(p.left)},${q(p.top)},${q(p.width)}` : '',
-    m ? `${q(m.left)},${q(m.top)},${q(m.width)}` : ''
+    m ? `${q(m.left)},${q(m.top)},${q(m.width)}` : '',
+    // The ASCII glow animates — its (throttled) frame tick triggers a repaint
+    glow?.dataset.tick ?? ''
   ].join(',');
 };
 
@@ -626,7 +630,7 @@ const paintHelloCard = (
   if (!intersects(host.getBoundingClientRect(), viewLeft, viewTop, viewRight, viewBottom)) return;
   const rect = flatBox(host);
   if (rect.w < 2 || rect.h < 2) return;
-  const { greeting, pill, memoji, portal, expanded } = helloParts(card);
+  const { greeting, pill, memoji, portal, expanded, glow } = helloParts(card);
   // Open, the surface has faded away and the copy may overflow the card
   if (expanded) return;
 
@@ -639,6 +643,10 @@ const paintHelloCard = (
   ctx.clip();
   ctx.fillStyle = HELLO_SURFACE;
   ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+  // ASCII glow canvas fills the card box (AsciiGlow)
+  if (glow && glow.width > 0 && glow.height > 0) {
+    ctx.drawImage(glow, rect.x, rect.y, rect.w, rect.h);
+  }
 
   if (greeting) {
     const style = getComputedStyle(greeting);
@@ -647,7 +655,7 @@ const paintHelloCard = (
 
     if (pill) {
       const p = pill.getBoundingClientRect();
-      ctx.fillStyle = '#fff';
+      ctx.fillStyle = HELLO_PILL;
       ctx.beginPath();
       ctx.roundRect(p.left, p.top, p.width, p.height, p.height / 2);
       ctx.fill();

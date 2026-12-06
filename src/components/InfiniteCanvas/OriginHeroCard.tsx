@@ -8,6 +8,7 @@ import cx from 'classnames';
 
 import { getAboutParagraphs, getYearsCoding } from '@/lib/aboutContent';
 
+import { AsciiGlow } from './AsciiGlow';
 import { CustomCard } from './CustomCard';
 import { Pill } from './Emoji3D';
 import { OriginAboutPanel } from './focus/OriginAboutPanel';
@@ -199,6 +200,8 @@ export const OriginHeroCard = ({ onActivate, inFocus = false }: OriginCardRender
         // Lets the canvas host stop clipping while open (InfiniteCanvasItem)
         data-expanded={inFocus ? '' : undefined}
       >
+        {/* Faint ASCII glow rising behind the greeting; stays (feathered) when open */}
+        <AsciiGlow className={styles.asciiGlow} />
         <div className={styles.block}>
           <p ref={greetingRef} className={styles.greeting}>
             Hi, I&apos;m{' '}
