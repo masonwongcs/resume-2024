@@ -9,6 +9,7 @@ import { createPortal } from 'react-dom';
 import cx from 'classnames';
 import { useWebHaptics } from 'web-haptics/react';
 
+import { LiquidGlass } from '@/components/Glisse';
 import { StickerDragLayer } from '@/components/StickerDragLayer';
 import { useWorkStore } from '@/store';
 
@@ -164,14 +165,23 @@ const Flyout: FC = () => {
       })}
     >
       {createPortal(
-        <button
+        // Same dark liquid glass as the focus view's close button
+        <LiquidGlass
+          as="button"
+          type="button"
+          tone="dark"
+          tint={0.42}
+          paused={!showOpen}
           className={cx(styles.closeBtn, {
             [styles.open]: showOpen
           })}
+          aria-label="Close modal"
           onClick={handleClose}
         >
-          <img src="/images/icon/close.svg" alt="Close modal" />
-        </button>,
+          <svg viewBox="0 0 24 24" aria-hidden>
+            <path d="M6 6l12 12M18 6L6 18" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+          </svg>
+        </LiquidGlass>,
         document.body
       )}
       <div className={styles.flyoutContent}>{content}</div>

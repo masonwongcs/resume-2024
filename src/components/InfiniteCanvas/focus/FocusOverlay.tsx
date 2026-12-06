@@ -6,6 +6,7 @@ import React, { useCallback, useRef } from 'react';
 
 import { AnimatePresence, motion, type MotionValue } from 'motion/react';
 
+import { LiquidGlass } from '@/components/Glisse';
 import { markImageLoaded } from '@/hooks/useImageLoad';
 
 import { HandAnnotation } from '../HandAnnotation';
@@ -149,19 +150,30 @@ export const FocusOverlay: React.FC<FocusOverlayProps> = ({
         <>
           <AnimatePresence>
             {isFocusSettled ? (
-              <motion.button
+              // Motion wrapper places + pops the button; the glass itself is the
+              // button (dark liquid glass, like the vinyl play button)
+              <motion.div
                 key="focus-close"
-                type="button"
                 className={styles.infiniteCanvasFocusClose}
-                aria-label="Close"
                 initial={{ scale: 0, opacity: 0 }}
                 animate={{ scale: 1, opacity: 1 }}
                 exit={{ scale: 0, opacity: 0 }}
                 transition={FOCUS_CLOSE_TRANSITION}
-                onClick={requestClose}
               >
-                <img src="/images/icon/close.svg" alt="" />
-              </motion.button>
+                <LiquidGlass
+                  as="button"
+                  tone="dark"
+                  tint={0.42}
+                  type="button"
+                  className={styles.infiniteCanvasFocusCloseGlass}
+                  aria-label="Close"
+                  onClick={requestClose}
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden>
+                    <path d="M6 6l12 12M18 6L6 18" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+                  </svg>
+                </LiquidGlass>
+              </motion.div>
             ) : null}
           </AnimatePresence>
           <div

@@ -28,6 +28,9 @@ export const getLiveCellMetrics = () => {
 
 /** Hero focus (Hello card) takes this share of the viewport, centred, with no copy below */
 export const FOCUS_HERO_VIEWPORT_RATIO = 0.68;
+/** Portrait tablets: the 0.68 desktop ratio leaves the Hello copy ~12px — open it wider */
+const FOCUS_HERO_TABLET_RATIO = 0.86;
+const TABLET_MAX_WIDTH = 1024;
 
 type FocusLayoutOptions = {
   /** Card-only focus: ~50% of the viewport, vertically centred (no description column) */
@@ -37,7 +40,9 @@ type FocusLayoutOptions = {
 const getHeroDetailWidth = (view: { width: number; height: number }, aspect: number) => {
   // Mobile keeps the fixed side inset — the swipe shell pads by exactly that amount
   if (view.width <= 480) return getFocusDetailWidth(view.width);
-  return Math.min(view.width * FOCUS_HERO_VIEWPORT_RATIO, view.height * FOCUS_HERO_VIEWPORT_RATIO * aspect);
+  const portraitTablet = view.width <= TABLET_MAX_WIDTH && view.height >= view.width;
+  const ratio = portraitTablet ? FOCUS_HERO_TABLET_RATIO : FOCUS_HERO_VIEWPORT_RATIO;
+  return Math.min(view.width * ratio, view.height * ratio * aspect);
 };
 
 export const computeFocusLayout = (
