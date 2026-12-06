@@ -234,7 +234,15 @@ export const FocusOverlay: React.FC<FocusOverlayProps> = ({
                           }
                           style={
                             useMobilePanelScroll
-                              ? { paddingTop: focusSnapshot.cardTopScreenY }
+                              ? {
+                                  // Each panel at its own seat (Hello centred, works
+                                  // near the top) so nothing jumps when a swipe lands
+                                  paddingTop: isCurrent
+                                    ? focusSnapshot.cardTopScreenY
+                                    : isOriginWork
+                                      ? focusSnapshot.heroCardTopScreenY
+                                      : focusSnapshot.workCardTopScreenY
+                                }
                               : undefined
                           }
                         >

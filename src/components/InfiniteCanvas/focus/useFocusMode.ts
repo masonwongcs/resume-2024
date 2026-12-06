@@ -319,10 +319,8 @@ export const useFocusMode = ({
       // Keep the live face locked to its HTML seat until that seat leaves the viewport
       if (slot === 'current') {
         focusScrollNudgeX.set(dragX / denom);
-      } else if (slot === 'next') {
-        focusScrollNudgeX.set((dragX + width + gap) / denom);
       } else {
-        focusScrollNudgeX.set((dragX - width - gap) / denom);
+        focusScrollNudgeX.set((slot === 'next' ? dragX + width + gap : dragX - width - gap) / denom);
       }
     },
     [focusScrollNudgeX, viewRef]
@@ -842,6 +840,10 @@ export const useFocusMode = ({
 
       // Swap seat + reset track in one paint. Lock nudge sync during the swap so
       // dragX→0 doesn't briefly park the live Hello face at screen center (backdrop blink).
+      // Leaving Hello: its fade-out lands a frame after the swap, so remember where
+      // the slide parked it (off-screen) and keep it there rather than at centre.
+      const leavingOrigin = originSwipeSlotRef.current === 'current';
+      const parkedOriginX = focusScrollNudgeX.get();
       originSwipeHandoffRef.current = true;
       focusSwipeDragX.stop();
       flushSync(() => {
@@ -851,6 +853,10 @@ export const useFocusMode = ({
         setFocusSwipePeeksLive(false);
       });
       syncOriginFocusSwipeNudge(0, originSwipeSlotRef.current);
+      if (leavingOrigin && originSwipeSlotRef.current !== 'current') {
+        // Re-synced to its seat as soon as it next shows as a peek
+        focusScrollNudgeX.set(parkedOriginX);
+      }
       originSwipeHandoffRef.current = false;
 
       requestAnimationFrame(() => {
@@ -858,7 +864,7 @@ export const useFocusMode = ({
         focusSwipeCommittingRef.current = false;
       });
     },
-    [isMobile, focusSwipeDragX, focusScrollNudgeY, navigateFocus, syncOriginFocusSwipeNudge, focusPhaseRef]
+    [isMobile, focusSwipeDragX, focusScrollNudgeX, focusScrollNudgeY, navigateFocus, syncOriginFocusSwipeNudge, focusPhaseRef]
   );
 
   const handleFocusSwipeTouchStart = useCallback(

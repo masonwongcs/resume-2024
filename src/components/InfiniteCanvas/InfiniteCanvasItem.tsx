@@ -330,6 +330,9 @@ const InfiniteCanvasItemComponent: React.FC<InfiniteCanvasItemProps> = ({
   const proximityEngagedRef = useRef(false);
   const isPointerOverRef = useRef(false);
   const focusArrivedRef = useRef(false);
+  // Zoom has landed — the layer hint can go so the card re-rasterises at its
+  // final scale (a will-change layer keeps its pre-zoom bitmap → blurry text)
+  const [isFocusSettled, setIsFocusSettled] = useState(false);
   const focusReturnedRef = useRef(false);
   const stackEnterReportedRef = useRef(false);
   const prevFocusModeRef = useRef(focusMode);
@@ -693,6 +696,7 @@ const InfiniteCanvasItemComponent: React.FC<InfiniteCanvasItemProps> = ({
   useEffect(() => {
     if (focusMode !== 'focused') {
       focusArrivedRef.current = false;
+      setIsFocusSettled(false);
     }
     if (focusMode !== 'returning') {
       focusReturnedRef.current = false;
@@ -851,6 +855,7 @@ const InfiniteCanvasItemComponent: React.FC<InfiniteCanvasItemProps> = ({
         }
         if (focusMode === 'focused' && focusOpacity > 0.99 && !focusArrivedRef.current) {
           focusArrivedRef.current = true;
+          setIsFocusSettled(true);
           onFocusArrive?.(id);
         }
         if (focusMode === 'returning' && !focusReturnedRef.current) {
@@ -867,7 +872,9 @@ const InfiniteCanvasItemComponent: React.FC<InfiniteCanvasItemProps> = ({
         zIndex,
         // Drop compositor layers when idle — permanent willChange on every card is expensive
         willChange:
-          focusMode !== 'idle' || peerReturnActiveRef.current ? 'transform, opacity' : undefined,
+          (focusMode !== 'idle' && !isFocusSettled) || peerReturnActiveRef.current
+            ? 'transform, opacity'
+            : undefined,
         pointerEvents:
           focusMode === 'exiting' || focusMode === 'returning' || focusOpacity < 0.01 ? 'none' : 'auto',
         cursor: focusMode === 'focused' ? 'default' : undefined

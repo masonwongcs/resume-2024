@@ -53,11 +53,12 @@ export const computeFocusLayout = (
   const cardScale = detailWidth / (cellWidth * view.zoom);
   const scaledScreenHeight = cellHeight * view.zoom * cardScale;
   // Hero: centred. Mobile: fixed inset for scroll room. Desktop: % of viewport height.
-  const cardTopScreenY = options.hero
-    ? Math.max(0, (view.height - scaledScreenHeight) / 2)
-    : view.width <= 480
-      ? 100
-      : view.height * 0.15;
+  // Both are kept: the phone swipe gallery seats each panel at its own top, so a
+  // card slides in exactly where it lands (Hello centred, works near the top).
+  // On phones hero and work cards share the same width/height, so these line up.
+  const heroCardTopScreenY = Math.max(0, (view.height - scaledScreenHeight) / 2);
+  const workCardTopScreenY = view.width <= 480 ? 100 : view.height * 0.15;
+  const cardTopScreenY = options.hero ? heroCardTopScreenY : workCardTopScreenY;
   const cardCenterScreenY = cardTopScreenY + scaledScreenHeight / 2;
   const contentCenterX = view.width / 2 - view.offsetX / view.zoom;
   const contentCenterY = view.height / 2 + (cardCenterScreenY - view.height / 2 - view.offsetY) / view.zoom;
@@ -69,6 +70,8 @@ export const computeFocusLayout = (
     detailWidth,
     scaledScreenHeight,
     cardTopScreenY,
+    heroCardTopScreenY,
+    workCardTopScreenY,
     pushDistance
   };
 };
