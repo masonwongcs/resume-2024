@@ -41,6 +41,14 @@
   }
 }
 
+// Bottles are tall and narrow inside square renders — the default slot left
+// ~0.5em of air either side. A tighter slot keeps the image centred (it is
+// absolutely positioned and still drawn at full size) but hugs the label.
+.icon[data-icon='serum-dropper'],
+.icon[data-icon='aesop-bottle'] {
+  width: 0.95em;
+}
+
 // Hover: the icon hops and wobbles once. `data-hovered` is set from JS where a
 // layer above the card swallows real :hover (the opened Hello card).
 .pill:hover .icon img,
@@ -60,9 +68,13 @@
   border-radius: 999px;
   line-height: 1.3;
   background: #fff;
+  // Edge + lift in em, not px: pills live inside zoomed cards (the opened
+  // Hello card scales its body ~3× but shrinks its greeting), so a px edge
+  // rendered 3–4× thicker on body pills than on the name pill.
+  // --pill-edge lets a pill set in larger type keep the same on-screen hairline.
   box-shadow:
-    inset 0 0 0 1px rgba(0, 0, 0, 0.06),
-    0 1px 2px rgba(0, 0, 0, 0.04);
+    inset 0 0 0 var(--pill-edge, 0.05em) rgba(0, 0, 0, 0.07),
+    0 0.05em 0.12em rgba(0, 0, 0, 0.05);
 }
 
 @keyframes iconHop {

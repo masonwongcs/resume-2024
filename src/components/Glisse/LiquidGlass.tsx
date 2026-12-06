@@ -23,6 +23,8 @@ type GlassOwnProps = {
   blur?: number;
   /** Stop rendering, e.g. while something else covers the glass. Keeps the last frame. */
   paused?: boolean;
+  /** Dark tone only: the minimum tint (0–1, default 0.25). Higher reads closer to black. */
+  tint?: number;
 };
 
 type LiquidGlassDivProps = GlassOwnProps & {
@@ -36,8 +38,8 @@ type LiquidGlassButtonProps = GlassOwnProps & {
 type LiquidGlassProps = LiquidGlassDivProps | LiquidGlassButtonProps;
 
 const glassRest = <T extends GlassOwnProps & { as?: 'div' | 'button' }>(props: T) => {
-  const { as, tone, children, className, style, radius, frosted, blur, paused, ...rest } = props;
-  return { as, tone, children, className, style, radius, frosted, blur, paused, rest }.rest;
+  const { as, tone, children, className, style, radius, frosted, blur, paused, tint, ...rest } = props;
+  return { as, tone, children, className, style, radius, frosted, blur, paused, tint, rest }.rest;
 };
 
 const VERT = `#version 300 es
@@ -72,6 +74,7 @@ uniform float uRadius;
 uniform float uDepth;
 uniform float uDpr;
 uniform float uTone;
+uniform float uTint;
 uniform vec2 uLight;
 out vec4 outColor;
 
@@ -167,7 +170,7 @@ void main() {
     col = mix(col, vec3(1.0), 0.2 + 0.06 * uFrost + 0.78 * pow(1.0 - y, 0.85));
   } else {
     // The dark pill keeps a floor of tint so its white label stays readable.
-    col = mix(col, vec3(0.02), 0.25 + 0.5 * fade);
+    col = mix(col, vec3(0.02), uTint + (1.0 - uTint) * 0.667 * fade);
   }
 
   // Lighting. uLight points from the pill toward the light (it follows the pointer).
@@ -1096,12 +1099,14 @@ const paintBackdrop = (ctx: CanvasRenderingContext2D, backdrop: Backdrop, scaleX
  * so the page under the pill is repainted into a texture the shader samples.
  */
 const LiquidGlass = (props: LiquidGlassProps) => {
-  const { tone = 'light', children, className, style, radius, frosted = false, blur, paused = false } = props;
+  const { tone = 'light', children, className, style, radius, frosted = false, blur, paused = false, tint = 0.25 } = props;
   // Read by the frame loop every frame, so changing them doesn't restart WebGL.
   const radiusRef = useRef(radius);
   const frostedRef = useRef(frosted);
   const pausedRef = useRef(paused);
   const blurRef = useRef(blur);
+  const tintRef = useRef(tint);
+  tintRef.current = tint;
   radiusRef.current = radius;
   frostedRef.current = frosted;
   pausedRef.current = paused;
@@ -1158,6 +1163,7 @@ const LiquidGlass = (props: LiquidGlassProps) => {
       depth: gl.getUniformLocation(program, 'uDepth'),
       dpr: gl.getUniformLocation(program, 'uDpr'),
       tone: gl.getUniformLocation(program, 'uTone'),
+      tint: gl.getUniformLocation(program, 'uTint'),
       light: gl.getUniformLocation(program, 'uLight')
     };
 
@@ -1397,6 +1403,7 @@ const LiquidGlass = (props: LiquidGlassProps) => {
       gl.uniform1f(loc.radius, cornerCss * dpr);
       gl.uniform1f(loc.depth, DEPTH_CSS * (1 + WOBBLE_DEPTH * wobble) * dpr);
       gl.uniform1f(loc.dpr, dpr);
+      gl.uniform1f(loc.tint, tintRef.current);
       gl.uniform2f(loc.light, lightX, lightY);
 
       // The final pass only reads the blur inside the pill (refraction pulls

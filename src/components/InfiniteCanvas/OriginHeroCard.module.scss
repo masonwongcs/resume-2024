@@ -111,17 +111,12 @@ div.originHeroCard {
 }
 
 // Name pill — the leading slot is a portal the Memoji climbs out of
-// White like the other pills; on the white card a slightly firmer edge and
-// lift keep it reading as a pill (scoped to outrank Emoji3D's .pill shadow)
+// Same white pill as the body pills. Its type is ~1.22× the body's, so a
+// proportionally thinner edge lands on the same on-screen hairline.
 .namePill {
+  --pill-edge: 0.041em;
   padding: 0.12em 0.55em 0.12em 0.26em;
   line-height: 1.2;
-
-  .originHeroCard & {
-    box-shadow:
-      inset 0 0 0 1px rgba(0, 0, 0, 0.07),
-      0 1px 3px rgba(0, 0, 0, 0.06);
-  }
 }
 
 // Portal = a flat oval hole in the pill's floor, seen at an angle. The Memoji
@@ -224,7 +219,9 @@ $spring: cubic-bezier(0.34, 1.45, 0.5, 1);
   left: 50%;
   width: 88cqw;
   margin-left: -44cqw;
-  padding-top: 3.4cqw;
+  // Kept tight so greeting + body read as one block (the line-height already
+  // adds half a line of air above the first row)
+  padding-top: 1.6cqw;
   font-size: min(2.4cqw, 4.6cqh);
   line-height: 1.95;
   color: rgba(20, 20, 20, 0.82);
@@ -295,7 +292,7 @@ $spring: cubic-bezier(0.34, 1.45, 0.5, 1);
   .isExpanded &:hover > span,
   .isExpanded &[data-hovered] > span {
     box-shadow:
-      inset 0 0 0 1px rgba(0, 0, 0, 0.06),
+      inset 0 0 0 var(--pill-edge, 0.05em) rgba(0, 0, 0, 0.07),
       0 0.08em 0.3em rgba(0, 0, 0, 0.08);
   }
 }
@@ -343,9 +340,6 @@ $spring: cubic-bezier(0.34, 1.45, 0.5, 1);
   }
 }
 
-.glued {
-  white-space: nowrap;
-}
 
 // Phones: narrow card — larger body type, balanced wrapping
 @media screen and (max-width: 480px) {
@@ -357,7 +351,7 @@ $spring: cubic-bezier(0.34, 1.45, 0.5, 1);
   .body {
     width: 94cqw;
     margin-left: -47cqw;
-    padding-top: 9cqw;
+    padding-top: 4.5cqw;
     // ≈20px on a 375px-wide phone
     font-size: min(6.1cqw, 12cqh);
     line-height: 2;
@@ -366,6 +360,38 @@ $spring: cubic-bezier(0.34, 1.45, 0.5, 1);
   .line {
     white-space: normal;
     text-wrap: balance;
+  }
+}
+
+// Tablets: the card opens wider than desktop's share of the screen but is still
+// far narrower in px, so bump the body (≈19px at 768 portrait) and let it wrap
+@media screen and (min-width: 481px) and (max-width: 1024px) {
+  .stage {
+    --greeting-scale: 0.42;
+  }
+
+  .body {
+    width: 94cqw;
+    margin-left: -47cqw;
+    padding-top: 2cqw;
+    font-size: min(2.9cqw, 5.6cqh);
+  }
+
+  .line {
+    white-space: normal;
+    text-wrap: balance;
+  }
+}
+
+// Portrait tablets have the height to spare — go up to desktop-like type (≈23px at 768)
+@media screen and (min-width: 481px) and (max-width: 1024px) and (orientation: portrait) {
+  .stage {
+    --greeting-scale: 0.5;
+  }
+
+  .body {
+    font-size: min(3.5cqw, 6.8cqh);
+    line-height: 1.9;
   }
 }
 

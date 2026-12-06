@@ -42,26 +42,15 @@ const syncHelloVisible = () => {
   document.documentElement.toggleAttribute('data-hello-visible', visibleHelloFaces.size > 0);
 };
 
-/** Pill + trailing punctuation that must never wrap apart */
-const Glued = ({ children }: { children: ReactNode }) => <span className={styles.glued}>{children}</span>;
-
+// No punctuation: line breaks and the pills mark the pauses (a comma after a
+// pill's rounded end always looks detached from it)
 const BODY_LINES: ReactNode[] = [
   <>
-    A full&#8209;stack engineer in{' '}
-    <Glued>
-      <Pill icon="singapore-flag">Singapore</Pill>,
-    </Glued>
+    A full&#8209;stack engineer in <Pill icon="singapore-flag">Singapore</Pill>
   </>,
-  <>crafting UI for {getYearsCoding()}+ years.</>,
+  <>crafting UI for {getYearsCoding()}+ years</>,
   <>
-    Now at{' '}
-    <Glued>
-      <Pill icon="serum-dropper">L&apos;Oréal</Pill>,
-    </Glued>{' '}
-    previously{' '}
-    <Glued>
-      <Pill icon="aesop-bottle">Aesop</Pill>.
-    </Glued>
+    Now at <Pill icon="serum-dropper">L&apos;Oréal</Pill> previously <Pill icon="aesop-bottle">Aesop</Pill>
   </>
 ];
 
