@@ -6,7 +6,7 @@ import { flushSync } from 'react-dom';
 import { animate, useMotionValue, useMotionValueEvent } from 'motion/react';
 
 import type { InfiniteCanvasViewState } from '../camera/canvasView';
-import { findHorizontalFocusNeighbor, getWorkKey, parseGridCoords } from '../grid/gridMath';
+import { findHorizontalFocusNeighbor, getWorkKey, parseGridCoords, type RepeatWindow } from '../grid/gridMath';
 import type {
   CustomCardConfig,
   FocusPhase,
@@ -20,6 +20,9 @@ import { FOCUS_MOBILE_SIDE_PAD, computeFocusLayout, getLiveCellMetrics } from '.
 import {
   FOCUS_COPY_SLIDE_TRANSITION,
   FOCUS_MORPH_FALLBACK_MS,
+  FOCUS_LIVE_CROSSFADE_MS,
+  crossfadesIntoFocus,
+  FOCUS_MORPH_LIVE_FALLBACK_MS,
   FOCUS_PEERS_RETURN_DELAY_MS,
   FOCUS_SWIPE_AXIS_RATIO,
   FOCUS_SWIPE_COMMIT,
@@ -41,6 +44,8 @@ type UseFocusModeArgs = {
   workUsageCountRef: RefObject<Map<string, number>>;
   excludedWorkKeys: Set<string>;
   seedFactor: number;
+  /** Screen size in seats, for the grid's no-repeat lattice */
+  repeatWindow: RepeatWindow;
   viewRef: RefObject<InfiniteCanvasViewState>;
   cellWidth: number;
   cellHeight: number;
@@ -83,6 +88,7 @@ export const useFocusMode = ({
   workUsageCountRef,
   excludedWorkKeys,
   seedFactor,
+  repeatWindow,
   viewRef,
   cellWidth,
   cellHeight,
@@ -195,7 +201,8 @@ export const useFocusMode = ({
       originCard,
       originCardIdRef,
       customCards,
-      customCardIdsRef
+      customCardIdsRef,
+      repeatWindow
     }),
     [
       itemsRef,
@@ -207,7 +214,8 @@ export const useFocusMode = ({
       originCard,
       originCardIdRef,
       customCards,
-      customCardIdsRef
+      customCardIdsRef,
+      repeatWindow
     ]
   );
 
@@ -390,6 +398,14 @@ export const useFocusMode = ({
       if (isOrigin) {
         setMorphCardHidden(false);
         return;
+      }
+      // Live tiles cross-fade: the focus copy fades in over the zoomed canvas tile
+      // (whose content Chrome has been stretching at a lower resolution), so hold
+      // the canvas tile until that fade is done instead of swapping in one frame.
+      const work = itemsRef.current.get(focusedIdRef.current!)?.work;
+      if (work && crossfadesIntoFocus(work)) {
+        const timer = window.setTimeout(() => setMorphCardHidden(true), FOCUS_LIVE_CROSSFADE_MS);
+        return () => window.clearTimeout(timer);
       }
       const frame = requestAnimationFrame(() => setMorphCardHidden(true));
       return () => cancelAnimationFrame(frame);
@@ -595,9 +611,12 @@ export const useFocusMode = ({
       viewRef.current.isDragging = false;
 
       if (focusArriveTimeoutRef.current) clearTimeout(focusArriveTimeoutRef.current);
-      focusArriveTimeoutRef.current = setTimeout(() => {
-        handleFocusArrive(id);
-      }, FOCUS_MORPH_FALLBACK_MS);
+      focusArriveTimeoutRef.current = setTimeout(
+        () => {
+          handleFocusArrive(id);
+        },
+        crossfadesIntoFocus(work) ? FOCUS_MORPH_LIVE_FALLBACK_MS : FOCUS_MORPH_FALLBACK_MS
+      );
       return true;
     },
     [
@@ -1044,7 +1063,9 @@ export const useFocusMode = ({
   const isFocusSettled = focusPhase === 'settled';
   const isFocusHandingOff = focusPhase === 'out';
   const isFocusReturning = focusPhase === 'returning';
-  const focusImageSrc = focusedWork ? (focusedWork.thumbnail ? focusedWork.thumbnail : focusedWork.image) : '';
+  const focusImageSrc = focusedWork
+    ? focusedWork.focusThumbnail || focusedWork.thumbnail || focusedWork.image
+    : '';
   const focusedIsOriginCard = Boolean(focusedId && itemsRef.current.get(focusedId)?.isOriginCard && originCard);
   const showFocusScrim = focusPhase === 'in' || focusPhase === 'settled';
   // Keep HTML through 'out' so the morph can paint underneath before the overlay exits

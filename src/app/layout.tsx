@@ -11,8 +11,15 @@ import { Background, Blob } from '@/components/Background';
 import { Header } from '@/components/Header';
 import { Loader } from '@/components/Loader';
 import { Navigation } from '@/components/Navigation';
-import { BASE_URL } from '@/lib/site';
-import { calculateYearDifference } from '@/utils/calculateYearDifference';
+import {
+  BASE_URL,
+  HOME_TITLE,
+  PERSON_ID,
+  PERSON_IMAGE,
+  SITE_NAME,
+  WEBSITE_ID,
+  getHomeDescription
+} from '@/lib/site';
 
 //
 // const futura = localFont({
@@ -48,10 +55,8 @@ const poppins = Poppins({
   variable: '--font-poppins'
 });
 
-const years = calculateYearDifference('2017-01-01');
-
-const title = 'Mason Wong | Front-End Engineer in Singapore';
-const description = `Front-end engineer based in Singapore with over ${years} years of experience, specializing in UI and UX design for web and mobile applications, drawing on my background as a self-taught graphic and UI designer.`;
+const title = HOME_TITLE;
+const description = getHomeDescription();
 export const metadata: Metadata = {
   metadataBase: new URL(BASE_URL),
   title,
@@ -103,14 +108,12 @@ export const metadata: Metadata = {
     'ui/ux designer Singapore',
     'web developer Singapore'
   ],
-  alternates: {
-    canonical: BASE_URL
-  },
+  // No root canonical / og:url: children would inherit them and point at the homepage.
+  // The home and /work pages set them (homeMetadata), every other page sets its own.
   openGraph: {
     title: title,
     description: description,
-    url: BASE_URL,
-    siteName: title,
+    siteName: SITE_NAME,
     images: `${BASE_URL}/banner-og.jpg`,
     locale: 'en_SG',
     type: 'website'
@@ -119,19 +122,19 @@ export const metadata: Metadata = {
     card: 'summary_large_image',
     title: title,
     description: description,
-    site: BASE_URL,
     images: `${BASE_URL}/banner-twitter.jpg`
   }
 };
 
 const personJsonLd = {
-  '@context': 'https://schema.org',
   '@type': 'Person',
+  '@id': PERSON_ID,
   name: 'Mason Wong',
   alternateName: 'masonwongcs',
   url: BASE_URL,
-  image: `${BASE_URL}/banner-og.jpg`,
+  image: PERSON_IMAGE,
   jobTitle: 'Front-End Engineer',
+  worksFor: { '@type': 'Organization', name: "L'Oréal" },
   description,
   email: 'hello@masonwongcs.com',
   address: {
@@ -159,6 +162,22 @@ const personJsonLd = {
   sameAs: ['https://github.com/masonwongcs', 'https://www.linkedin.com/in/masonwongcs/']
 };
 
+/** WebSite entity: lets Google show "Mason Wong" as the site name in results */
+const websiteJsonLd = {
+  '@type': 'WebSite',
+  '@id': WEBSITE_ID,
+  name: SITE_NAME,
+  alternateName: ['masonwongcs', 'Mason Wong Portfolio'],
+  url: BASE_URL,
+  inLanguage: 'en',
+  publisher: { '@id': PERSON_ID }
+};
+
+const siteJsonLd = {
+  '@context': 'https://schema.org',
+  '@graph': [websiteJsonLd, personJsonLd]
+};
+
 export default function RootLayout({
   children
 }: Readonly<{
@@ -177,7 +196,7 @@ export default function RootLayout({
       <body>
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(personJsonLd) }}
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(siteJsonLd) }}
         />
         {children}
         {/*<Navigation />*/}

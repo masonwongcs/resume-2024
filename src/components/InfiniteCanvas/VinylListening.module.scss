@@ -681,6 +681,16 @@
   white-space: nowrap;
 }
 
+// Compilations: the track's own artist, a quieter second line under the title
+.trackArtist {
+  display: block;
+  margin-top: 0.1rem;
+  font-size: 0.86em;
+  opacity: 0.55;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .trackPlaying {
   display: inline-flex;
   align-items: flex-end;

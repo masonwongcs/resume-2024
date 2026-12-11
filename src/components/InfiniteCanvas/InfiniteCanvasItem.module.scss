@@ -198,6 +198,95 @@
     }
   }
 
+  // Camera flash (Work.tileFlash): hot white core with a cool halo and a short
+  // horizontal streak, so it still reads against the light canvas. One shot per mount.
+  .infiniteCanvasItemFlash {
+    position: absolute;
+    width: calc(46% * var(--flash-size, 1));
+    aspect-ratio: 1;
+    translate: -50% -50%;
+    pointer-events: none;
+    z-index: 3;
+    border-radius: 50%;
+    background: radial-gradient(
+      circle,
+      #fff 0 9%,
+      rgba(255, 255, 255, 0.92) 16%,
+      rgba(214, 232, 255, 0.55) 32%,
+      rgba(190, 215, 255, 0.18) 52%,
+      transparent 70%
+    );
+    mix-blend-mode: screen;
+    opacity: 0;
+    animation: infiniteCanvasItemFlash 520ms cubic-bezier(0.2, 0.7, 0.3, 1) both;
+
+    &::after {
+      content: '';
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 230%;
+      height: 5%;
+      translate: -50% -50%;
+      border-radius: 50%;
+      background: radial-gradient(
+        ellipse at center,
+        #fff 0 12%,
+        rgba(220, 236, 255, 0.6) 35%,
+        transparent 70%
+      );
+    }
+
+    // Headlights: smaller cool-white glow, flattened like a lamp lens, blinking twice
+    &[data-flash-style='headlight'] {
+      width: calc(22% * var(--flash-size, 1));
+      aspect-ratio: 1.6;
+      background: radial-gradient(
+        ellipse,
+        #fff 0 12%,
+        rgba(240, 247, 255, 0.95) 20%,
+        rgba(200, 225, 255, 0.5) 38%,
+        rgba(180, 210, 255, 0.15) 58%,
+        transparent 72%
+      );
+      animation: infiniteCanvasItemHeadlight 900ms linear both;
+
+      &::after {
+        width: 320%;
+        height: 7%;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      display: none;
+    }
+  }
+
+  // Hover word (Work.tileWord): hand-lettered pop that floats up and fades. The
+  // wrapper sits on the anchor; the inner text animates so `translate` stays put.
+  .infiniteCanvasItemWord {
+    position: absolute;
+    translate: -50% -50%;
+    pointer-events: none;
+    z-index: 3;
+    white-space: nowrap;
+    font-family: 'Shantell Sans', cursive;
+    font-weight: 600;
+    font-size: 4.25cqw;
+    line-height: 1;
+    color: #c4713a;
+    // Soft paper halo keeps it legible over fur and canvas alike
+    text-shadow:
+      0 0 0.12em #fffaf0,
+      0 0 0.3em rgba(255, 250, 240, 0.9);
+    opacity: 0;
+    animation: infiniteCanvasItemWord 1150ms cubic-bezier(0.2, 0.8, 0.3, 1) both;
+
+    @media (prefers-reduced-motion: reduce) {
+      display: none;
+    }
+  }
+
   .infiniteCanvasItemShine {
     position: absolute;
     top: -50%;
@@ -230,5 +319,225 @@
   }
   to {
     transform: translateY(0) scale(1) rotate(0deg);
+  }
+}
+
+// Tile treatments (see Work.tile / Work.tileShape). The cell stays 5:3 so grid
+// layout and focus math are untouched — only what's drawn inside it changes.
+.infiniteCanvasItem {
+  &[data-shape='square'] .infiniteCanvasItemGlobe {
+    width: auto;
+    aspect-ratio: 1;
+  }
+
+  &[data-shape='portrait'] .infiniteCanvasItemGlobe {
+    width: auto;
+    aspect-ratio: 4 / 5;
+  }
+
+  // Cutout: a transparent object on the canvas — no card, border, glare or card shadow
+  &[data-tile='cutout'] {
+    .infiniteCanvasItemBackground,
+    .infiniteCanvasItemShine {
+      display: none;
+    }
+
+    // Opacity is driven inline by Motion, so hide outright
+    .infiniteCanvasItemShadow {
+      display: none;
+    }
+
+    .infiniteCanvasItemInner {
+      overflow: visible;
+      border-color: transparent;
+      // cqw shadows below scale with the tile, so the zoom into focus doesn't
+      // stretch a fixed 16px shadow ~4× and then snap it back at the hand-off
+      container-type: size;
+
+      &:before {
+        display: none;
+      }
+    }
+
+    // Shadow follows the object's own silhouette
+    .infiniteCanvasItemImage {
+      object-fit: contain;
+      filter: drop-shadow(0 5.1cqw 6.4cqw rgba(0, 0, 0, 0.16));
+    }
+  }
+}
+
+// Parallax layer stack (Work.layers): every layer shares the same frame
+.infiniteCanvasItemLayers {
+  position: absolute;
+  inset: 0;
+  // Lets live tiles size their shadow in cqw, so it scales with the tile
+  container-type: size;
+  transition: opacity 0.3s ease;
+  pointer-events: none;
+}
+
+// Wrapper for a layer's emerge intro (WorkTileLayer.emerge), same frame as the layer
+.infiniteCanvasItemLayerEmerge {
+  position: absolute;
+  inset: 0;
+}
+
+.infiniteCanvasItemLayer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  scale: 1.08;
+  user-select: none;
+}
+
+.infiniteCanvasItem[data-tile='cutout'] .infiniteCanvasItemLayer {
+  object-fit: contain;
+  // Keeps the 1.08 of .infiniteCanvasItemLayer: the focus card image is
+  // always scale(1.08), so a 1× layer stack jumps 8% at the hand-off
+  filter: drop-shadow(0 5.1cqw 6.4cqw rgba(0, 0, 0, 0.14));
+}
+
+// Transparent video tile (Work.tileVideo): centred, sized to match its poster
+.infiniteCanvasItemVideo {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  margin: auto;
+  aspect-ratio: 1;
+  width: auto;
+  user-select: none;
+}
+
+// Live flipclock tile: fills the tile, clock centred
+.infiniteCanvasItemFlipclock {
+  position: absolute;
+  inset: 0;
+}
+
+// Live Lottie tile: full width, height from `scale`; the SVG letterboxes itself (meet)
+.infiniteCanvasItemLottie {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  margin: auto;
+  width: 100%;
+  user-select: none;
+
+  svg {
+    display: block;
+  }
+}
+
+// Cutout tiles: cover the card's 0.5px transparent border. The zoom into focus
+// stretches the grid border ~4× while the focus card's stays 0.5px, so without
+// this the live copy would land ~1px off where the zoomed tile left it.
+[data-tile='cutout'] .infiniteCanvasItemLayers {
+  inset: -0.5px;
+}
+
+// Live cutout tiles, in the grid and in the focus hero (both carry data-tile).
+// The shadow is a share of the tile width (16px / 20px on a ~313px desktop
+// tile), so it grows with the zoom into focus instead of vanishing or jumping
+// when the focus copy takes over from the grid tile.
+[data-tile='cutout'] .infiniteCanvasItemVideo,
+[data-tile='cutout'] .infiniteCanvasItemLottie,
+[data-tile='cutout'] .infiniteCanvasItemFlipclock {
+  filter: drop-shadow(0 5.1cqw 6.4cqw rgba(0, 0, 0, 0.14));
+}
+
+// Focus copy of a live tile: fades in as the focus layer is revealed
+// (data-ready), over the zoomed canvas tile, which hides once this is done
+// (FOCUS_LIVE_CROSSFADE_MS). Hides the soft-to-sharp snap of the hand-off.
+[data-ready='true'] .infiniteCanvasItemLayers[data-focus-live] {
+  animation: focus-live-in 0.22s ease-out both;
+}
+
+@keyframes focus-live-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+// Cutout art with its shadow baked in (Work.tileShadow: 'baked')
+.infiniteCanvasItem[data-tile='cutout'][data-tile-shadow='baked'] .infiniteCanvasItemImage,
+.infiniteCanvasItem[data-tile='cutout'][data-tile-shadow='baked'] .infiniteCanvasItemLayer {
+  filter: none;
+}
+
+@keyframes infiniteCanvasItemFlash {
+  0% {
+    opacity: 0;
+    scale: 0.35;
+  }
+  12% {
+    opacity: 1;
+    scale: 1;
+  }
+  30% {
+    opacity: 0.85;
+    scale: 1.1;
+  }
+  100% {
+    opacity: 0;
+    scale: 1.45;
+  }
+}
+
+// Flash-to-pass: on, off, on, then fade out
+@keyframes infiniteCanvasItemHeadlight {
+  0% {
+    opacity: 0;
+    scale: 0.7;
+  }
+  6%,
+  20% {
+    opacity: 1;
+    scale: 1;
+  }
+  28%,
+  36% {
+    opacity: 0.08;
+    scale: 0.9;
+  }
+  42%,
+  58% {
+    opacity: 1;
+    scale: 1.05;
+  }
+  100% {
+    opacity: 0;
+    scale: 1.15;
+  }
+}
+
+// Pop in with a little overshoot and tilt, drift up and away, fade
+@keyframes infiniteCanvasItemWord {
+  0% {
+    opacity: 0;
+    transform: translate(0, 20%) scale(0.4) rotate(-4deg);
+  }
+  16% {
+    opacity: 1;
+    transform: translate(-4%, -10%) scale(1.12) rotate(-14deg);
+  }
+  28% {
+    transform: translate(-6%, -20%) scale(1) rotate(-10deg);
+  }
+  70% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-14%, -90%) scale(0.96) rotate(-8deg);
   }
 }

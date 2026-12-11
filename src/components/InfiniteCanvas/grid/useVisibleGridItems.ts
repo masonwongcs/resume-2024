@@ -3,10 +3,14 @@ import { useMemo, type RefObject } from 'react';
 import {
   ensureGridItemAt,
   findCenterGridSeat,
+  getRepeatLattice,
+  getWorkKey,
+  latticeWorkAt,
   parseGridCoords,
   pickRandomCustomCardSeat,
   pinCustomCardAt,
-  pinOriginCardAt
+  pinOriginCardAt,
+  type RepeatWindow
 } from './gridMath';
 import type { CustomCardConfig, GridItem, OriginCardConfig, Work } from '../types';
 
@@ -30,6 +34,8 @@ type UseVisibleGridItemsArgs = {
   staggerOffset: number;
   initialOffsetX: number;
   viewportPadding: number;
+  /** Screen size in seats: copies of a work are spaced further apart than this */
+  repeatWindow: RepeatWindow;
   /** Bump to force a recompute after a deep-link directly mutates `itemsRef` (see gridMath). */
   gridVersion?: number;
 };
@@ -54,6 +60,7 @@ export const useVisibleGridItems = ({
   staggerOffset,
   initialOffsetX,
   viewportPadding,
+  repeatWindow,
   gridVersion
 }: UseVisibleGridItemsArgs) => {
   const metrics = { cellWidth, cellHeight, gapSize, staggerOffset };
@@ -94,15 +101,22 @@ export const useVisibleGridItems = ({
       if (originId) occupied.add(originId);
       for (const id of customCardIdsRef.current.values()) occupied.add(id);
 
+      const lattice = getRepeatLattice(works, excludedWorkKeys, seedFactor, repeatWindow);
       customCards.forEach((card, cardIndex) => {
         if (card.placement === 'origin' || card.placement === 'none') return;
         if (customCardIdsRef.current.has(card.id)) return;
+        const cardKey = getWorkKey(card.work);
         const { gx, gy } = pickRandomCustomCardSeat({
           originGX,
           originGY,
           seedFactor,
           cardIndex,
-          occupied
+          occupied,
+          // Land on one of the card's own lattice seats so pinning adds no extra copy
+          prefer: (seatX, seatY) => {
+            const latticeWork = latticeWorkAt(lattice, seatX, seatY);
+            return latticeWork ? getWorkKey(latticeWork) === cardKey : false;
+          }
         });
         const pinned = pinCustomCardAt({
           gx,
@@ -142,7 +156,8 @@ export const useVisibleGridItems = ({
             originCard,
             originCardIdRef,
             customCards,
-            customCardIdsRef
+            customCardIdsRef,
+            repeatWindow
           })
         );
       }
@@ -171,6 +186,7 @@ export const useVisibleGridItems = ({
     gapSize,
     staggerOffset,
     viewportPadding,
+    repeatWindow,
     gridVersion,
     findCenterGridSeat,
     outerContainerRef,

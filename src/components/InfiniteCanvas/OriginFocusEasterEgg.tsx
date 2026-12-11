@@ -55,7 +55,7 @@ import type { CustomCardConfig, CustomCardFocusContentProps, CustomCardRenderPro
 
 const library = NOW_LISTENING_LIBRARY;
 const defaultAlbum = FEATURED_ALBUM;
-const defaultTrack = defaultAlbum.tracks.find((t) => t.title === 'Time') ?? defaultAlbum.tracks[0]!;
+const defaultTrack = defaultAlbum.tracks[0]!;
 
 const PLAY_VOLUME = 0.85;
 const FADE_MS = 450;
@@ -320,7 +320,7 @@ const VinylPlayerBody = ({
 }: VinylPlayerBodyProps) => {
   const [hovered, setHovered] = useState(false);
   const appleHref = track.trackViewUrl || album.albumViewUrl;
-  const trackLabel = `${album.artist} - ${track.title}`;
+  const trackLabel = `${track.artist ?? album.artist} - ${track.title}`;
   const albumTitleShort = album.title.replace(/ \(.*\)$/, '');
   // Compact mode keeps the sleeve stacked; overlay uses the full vinyl pull like the below panel
   const vinylOpen = compact ? false : playing || hovered;
@@ -490,7 +490,14 @@ const VinylPlayerBody = ({
                 aria-current={active ? 'true' : undefined}
               >
                 <span className={styles.trackNum}>{item.trackNumber}</span>
-                <span className={styles.trackName}>{item.title}</span>
+                {item.artist ? (
+                  <span className={styles.trackName}>
+                    {item.title}
+                    <span className={styles.trackArtist}>{item.artist}</span>
+                  </span>
+                ) : (
+                  <span className={styles.trackName}>{item.title}</span>
+                )}
                 {active && playing ? (
                   <span className={styles.trackPlaying} aria-hidden>
                     <span />

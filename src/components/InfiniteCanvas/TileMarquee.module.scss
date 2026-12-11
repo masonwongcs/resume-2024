@@ -1,0 +1,203 @@
+// The react-simple-marquee demo page in a browser window. Sizes are in em with
+// 1em = 1% of the window width (set inline), so the grid tile and the focus
+// hero are the same picture at different sizes. Text sizes are set on `.text`
+// only, so the em of every box around it stays the window's.
+
+$block: #ececec;
+$muted: #a8a8a8;
+$gap: 1.08em;
+
+.marquee {
+  position: absolute;
+  inset: 0;
+}
+
+.window {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 100em;
+  aspect-ratio: 3 / 2;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 2.5em;
+  background: #fff;
+  box-shadow: 0 2em 5em rgba(13, 38, 76, 0.22), 0 0.4em 1em rgba(13, 38, 76, 0.1);
+  font-family: Ubuntu, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+
+.titleBar {
+  flex: none;
+  height: 5.2em;
+  display: flex;
+  align-items: center;
+  padding: 0 2em;
+  gap: 1.33em;
+  background: linear-gradient(#fefefe, #eee);
+  box-shadow: 0 0.2em 0.2em rgba(0, 0, 0, 0.06);
+
+  > span {
+    width: 2.67em;
+    height: 2.67em;
+    border-radius: 50%;
+  }
+  [data-dot='red'] {
+    background: #e16b5f;
+  }
+  [data-dot='yellow'] {
+    background: #dfc35d;
+  }
+  [data-dot='green'] {
+    background: #7cbc55;
+  }
+}
+
+.body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: $gap;
+  padding: 2.67em 2.67em 0;
+  overflow: hidden;
+}
+
+.blocks {
+  flex: none;
+  height: 13.33em;
+  display: flex;
+  gap: 1.33em;
+}
+
+.block {
+  background: $block;
+  overflow: hidden;
+
+  &:first-child {
+    flex: none;
+    width: 28em;
+  }
+  &:last-child {
+    flex: 1;
+  }
+}
+
+.line {
+  flex: none;
+  height: 1.67em;
+  background: $block;
+}
+
+// ── marquees ──
+
+.run {
+  flex: none;
+  overflow: hidden;
+  display: flex;
+}
+
+.track {
+  display: flex;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  // No will-change: a fixed-scale layer would blur while the tile zooms into focus
+}
+
+.copy {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.text {
+  font-size: 2.5em;
+  white-space: nowrap;
+}
+
+.run[data-direction='left-right'],
+.run[data-direction='right-left'] {
+  height: 6.4em;
+  .track {
+    flex-direction: row;
+  }
+  // Each copy is as wide as the page, so the line reads centred at rest
+  .copy {
+    min-width: 94.67em;
+    height: 100%;
+  }
+}
+
+.run[data-direction='left-right'] .track {
+  animation-name: marquee-left-right;
+}
+.run[data-direction='right-left'] .track {
+  animation-name: marquee-right-left;
+}
+.run[data-direction='bottom-top'] .track {
+  flex-direction: column;
+  animation-name: marquee-bottom-top;
+}
+
+.simple {
+  color: #000;
+}
+
+.fast,
+.up {
+  color: $muted;
+}
+
+.up {
+  height: 6em;
+  justify-content: center;
+  .copy {
+    height: 6em;
+  }
+}
+
+// The long paragraph scrolls up inside the wide grey block
+.lorem {
+  height: 100%;
+  .track {
+    width: 100%;
+  }
+  .copy {
+    width: 100%;
+  }
+  .text {
+    white-space: normal;
+    line-height: 1.6;
+    padding: 0.1em 1.07em 0.6em;
+    color: $muted;
+  }
+}
+
+@keyframes marquee-left-right {
+  from {
+    transform: translateX(-50%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+@keyframes marquee-right-left {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@keyframes marquee-bottom-top {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(-50%);
+  }
+}

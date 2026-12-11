@@ -1,4 +1,22 @@
+import type { Metadata } from 'next';
+
 import styles from './page.module.scss';
+
+import { BASE_URL, SITE_NAME } from '@/lib/site';
+
+const title = 'Menu Ball — macOS menu bar fidget toy | Support';
+const description =
+  'Menu Ball is a tiny macOS menu bar app: one click drops a ball onto your desktop to drag, bounce and fidget with. Support and contact for Menu Ball.';
+const canonical = `${BASE_URL}/application/menu-ball/support`;
+const image = `${BASE_URL}/images/application/menu-ball/screen-1.jpg`;
+
+export const metadata: Metadata = {
+  title,
+  description,
+  alternates: { canonical },
+  openGraph: { title, description, url: canonical, siteName: SITE_NAME, images: image, type: 'website' },
+  twitter: { card: 'summary_large_image', title, description, images: image }
+};
 
 export default function Page() {
   return (

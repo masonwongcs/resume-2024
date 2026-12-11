@@ -163,6 +163,87 @@ export const selectUniqueWork = ({
   return selectedWork;
 };
 
+/**
+ * How many grid seats the screen spans (at the default zoom), plus one for cells cut by the
+ * edges. Two copies of a work closer than this can be on screen together.
+ */
+export type RepeatWindow = { cols: number; rows: number };
+
+export const getRepeatWindow = (
+  width: number,
+  height: number,
+  metrics: Pick<CellMetrics, 'cellWidth' | 'cellHeight' | 'gapSize'>
+): RepeatWindow => ({
+  cols: width / (metrics.cellWidth + metrics.gapSize) + 1,
+  rows: height / (metrics.cellHeight + metrics.gapSize) + 1
+});
+
+/**
+ * Seat (x, y) shows list[(x + step * y) mod n]. Copies of a work then sit on a lattice of
+ * repeat vectors (dx, dy) with dx + step * dy ≡ 0 (mod n); pick the step whose shortest
+ * repeat lands furthest outside the screen. Odd columns sit half a row lower, so an odd dx
+ * brings a copy half a row closer.
+ */
+const bestLatticeStep = (n: number, { cols, rows }: RepeatWindow) => {
+  let bestStep = 1;
+  let bestScore = -1;
+  for (let step = 1; step < n; step++) {
+    let score = Infinity;
+    for (let dy = 0; dy <= n && score > bestScore; dy++) {
+      for (let dx = -n; dx <= n; dx++) {
+        if (dy === 0 && dx <= 0) continue; // count each ±vector once
+        if ((((dx + step * dy) % n) + n) % n !== 0) continue;
+        const visibleDy = Math.max(0, dy - (Math.abs(dx) % 2 ? 0.5 : 0));
+        score = Math.min(score, Math.max(Math.abs(dx) / cols, visibleDy / rows));
+      }
+    }
+    if (score > bestScore) {
+      bestScore = score;
+      bestStep = step;
+    }
+  }
+  return bestStep;
+};
+
+type RepeatLattice = { list: Work[]; step: number };
+const latticeCache = new WeakMap<Work[], Map<string, RepeatLattice>>();
+
+/** The session's shuffled work order and lattice step (cached per works list / seed / screen). */
+export const getRepeatLattice = (
+  works: Work[],
+  excludedWorkKeys: Set<string> | null | undefined,
+  seedFactor: number,
+  repeatWindow: RepeatWindow
+): RepeatLattice => {
+  const excludedKey = excludedWorkKeys ? [...excludedWorkKeys].sort().join('|') : '';
+  const cacheKey = `${seedFactor}:${excludedKey}:${repeatWindow.cols.toFixed(2)}x${repeatWindow.rows.toFixed(2)}`;
+  let byKey = latticeCache.get(works);
+  const cached = byKey?.get(cacheKey);
+  if (cached) return cached;
+
+  const list = works.filter((work) => !excludedWorkKeys?.has(getWorkKey(work)));
+  // Seeded Fisher–Yates: a fresh order each visit, stable for the session
+  for (let i = list.length - 1; i > 0; i--) {
+    const j = Math.floor(seededRandom(seedFactor + i * 12.9898, seedFactor) * (i + 1));
+    [list[i], list[j]] = [list[j]!, list[i]!];
+  }
+  const lattice = { list, step: list.length > 1 ? bestLatticeStep(list.length, repeatWindow) : 1 };
+  if (!byKey) {
+    byKey = new Map();
+    latticeCache.set(works, byKey);
+  }
+  byKey.set(cacheKey, lattice);
+  return lattice;
+};
+
+export const latticeWorkAt = ({ list, step }: RepeatLattice, x: number, y: number) => {
+  const n = list.length;
+  return list[(((x + step * y) % n) + n) % n];
+};
+
+/** Default screen when a caller has no viewport yet: a 16:10 desktop at zoom 1 */
+const FALLBACK_REPEAT_WINDOW: RepeatWindow = { cols: 4.6, rows: 4.2 };
+
 export const pinOriginCardAt = ({
   gx,
   gy,
@@ -204,13 +285,16 @@ export const pickRandomCustomCardSeat = ({
   originGY,
   seedFactor,
   cardIndex,
-  occupied
+  occupied,
+  prefer
 }: {
   originGX: number;
   originGY: number;
   seedFactor: number;
   cardIndex: number;
   occupied: Set<string>;
+  /** Seats to choose from first (e.g. where the lattice already shows this card's work) */
+  prefer?: (gx: number, gy: number) => boolean;
 }) => {
   const candidates: { gx: number; gy: number }[] = [];
   for (let dx = -CUSTOM_CARD_MAX_DIST; dx <= CUSTOM_CARD_MAX_DIST; dx++) {
@@ -229,9 +313,11 @@ export const pickRandomCustomCardSeat = ({
     return { gx: originGX + CUSTOM_CARD_MIN_DIST, gy: originGY };
   }
 
+  const preferred = prefer ? candidates.filter(({ gx, gy }) => prefer(gx, gy)) : [];
+  const pool = preferred.length > 0 ? preferred : candidates;
   const t = seededRandom(seedFactor * 1.618 + cardIndex * 97.13 + 11.7, seedFactor);
-  const idx = Math.floor(Math.abs(t) * candidates.length) % candidates.length;
-  return candidates[idx]!;
+  const idx = Math.floor(Math.abs(t) * pool.length) % pool.length;
+  return pool[idx]!;
 };
 
 export const pinCustomCardAt = ({
@@ -296,6 +382,8 @@ export type EnsureGridItemArgs = {
   originCardIdRef?: { current: string | null };
   customCards?: CustomCardConfig[];
   customCardIdsRef?: { current: Map<string, string> };
+  /** Screen size in seats: copies of a work are spaced further apart than this */
+  repeatWindow?: RepeatWindow;
 };
 
 /**
@@ -309,12 +397,12 @@ export const ensureGridItemAt = ({
   works,
   excludedWorkKeys,
   seedFactor,
-  workUsageCount,
   staggerOffset,
   originCard,
   originCardIdRef,
   customCards,
-  customCardIdsRef
+  customCardIdsRef,
+  repeatWindow = FALLBACK_REPEAT_WINDOW
 }: EnsureGridItemArgs): GridItem & { x: number; y: number } => {
   const id = generateItemId(x, y);
   let item = items.get(id);
@@ -354,16 +442,12 @@ export const ensureGridItemAt = ({
   }
 
   if (!item) {
-    const adjacentWorks = getAdjacentWorks(x, y, items, 3);
-    const selectedWork = selectUniqueWork({
-      x,
-      y,
-      adjacentWorks,
-      works,
-      excludedWorkKeys,
-      seedFactor,
-      workUsageCount
-    });
+    // Every seat's work comes from a fixed lattice, so the same work never repeats within a
+    // screen, whatever order cells are generated in (pan, focus prev/next, deep links).
+    const lattice = getRepeatLattice(works, excludedWorkKeys, seedFactor, repeatWindow);
+    // Pinned custom cards sit on seats where the lattice already shows their work
+    // (see pickRandomCustomCardSeat), so they never add a copy.
+    const selectedWork = latticeWorkAt(lattice, x, y) ?? works[0]!;
     item = {
       id,
       work: selectedWork,
