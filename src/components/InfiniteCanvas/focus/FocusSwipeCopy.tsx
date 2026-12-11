@@ -7,6 +7,7 @@ import React from 'react';
 import { motion, useTransform, type MotionValue } from 'motion/react';
 
 import type { Work } from '../types';
+import { FocusScreens } from './FocusScreens';
 import {
   FOCUS_COPY_ITEM_REVEAL,
   FOCUS_COPY_SWIPE_PARALLAX,
@@ -87,6 +88,7 @@ export const FocusSwipeCopy: React.FC<{
         <h1 className={styles.infiniteCanvasFocusTitle}>{work.name}</h1>
         <div className={styles.infiniteCanvasFocusDescription}>{work.description}</div>
         {link}
+        <FocusScreens screens={work.screens} workName={work.name} />
         {focusExtra}
       </motion.div>
     );
@@ -100,6 +102,7 @@ export const FocusSwipeCopy: React.FC<{
       <h1 className={styles.infiniteCanvasFocusTitle}>{work.name}</h1>
       <div className={styles.infiniteCanvasFocusDescription}>{work.description}</div>
       {link}
+      <FocusScreens screens={work.screens} workName={work.name} />
       {focusExtra}
     </motion.div>
   );

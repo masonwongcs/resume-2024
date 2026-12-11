@@ -252,6 +252,52 @@
     background-color: #0a0a0a;
   }
 
+  // Mirror canvas tile treatments so the canvas → focus hand-off doesn't jump.
+  // !important: width is written inline from the focus layout.
+  .infiniteCanvasFocusCard[data-shape='square'] {
+    width: auto !important;
+    aspect-ratio: 1;
+    margin-inline: auto;
+  }
+
+  .infiniteCanvasFocusCard[data-shape='portrait'] {
+    width: auto !important;
+    aspect-ratio: 4 / 5;
+    margin-inline: auto;
+  }
+
+  // Tile video playing over the poster (FocusTileVideo) — hide the still frame
+  .infiniteCanvasFocusCard[data-video-playing] .infiniteCanvasFocusCardImage {
+    opacity: 0;
+  }
+
+  .infiniteCanvasFocusCard[data-tile='cutout'] {
+    overflow: visible;
+    background-color: transparent;
+    border-color: transparent;
+    // Shadow in cqw, matching the canvas tile it takes over from
+    container-type: size;
+
+    .infiniteCanvasFocusCardImage {
+      object-fit: contain;
+      filter: drop-shadow(0 5.1cqw 6.4cqw rgba(0, 0, 0, 0.16));
+    }
+
+    // Art carries its own shadow (Work.tileShadow: 'baked')
+    &[data-tile-shadow='baked'] .infiniteCanvasFocusCardImage {
+      filter: none;
+    }
+  }
+
+  // Cutouts cross-fade into focus: the poster fades in over the zoomed canvas
+  // tile (which the hand-off holds for FOCUS_LIVE_CROSSFADE_MS). Not once a
+  // live copy is playing on top — that one fades itself (data-focus-live).
+  .infiniteCanvasFocusScroll[data-ready='true']
+    .infiniteCanvasFocusCard[data-tile='cutout']:not([data-video-playing])
+    .infiniteCanvasFocusCardImage {
+    animation: focus-cutout-in 0.22s ease-out both;
+  }
+
   .infiniteCanvasFocusCardImage {
     display: block;
     width: 100%;
@@ -453,5 +499,14 @@
       margin-left: 10px;
       transition: transform 200ms var(--material-cubic-bezier);
     }
+  }
+}
+
+@keyframes focus-cutout-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
   }
 }

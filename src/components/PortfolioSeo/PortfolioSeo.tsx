@@ -1,5 +1,5 @@
 import { ABOUT_PAGE_PATH } from '@/lib/aboutContent';
-import { BASE_URL } from '@/lib/site';
+import { BASE_URL, PERSON_ID, SITE_NAME, WEBSITE_ID } from '@/lib/site';
 import { ALL_WORK_SLUGS, getWorkBySlug } from '@/lib/workSlug';
 
 /** First 1–2 sentences (or up to `maxChars`) for case summaries / meta descriptions. */
@@ -120,12 +120,42 @@ export function workCreativeWorkJsonLd(slug: string) {
     name: work.name,
     description: summarizeWorkCopy(work.description, 200),
     url: `${BASE_URL}/work/${slug}`,
-    image: `${BASE_URL}${resolvePublicPath(work.thumbnail || work.image)}`,
+    image: `${BASE_URL}${resolvePublicPath(work.shareImage || work.thumbnail || work.image)}`,
     author: {
       '@type': 'Person',
+      '@id': PERSON_ID,
       name: 'Mason Wong',
       url: BASE_URL
     },
     ...(work.url ? { sameAs: work.url } : {})
+  };
+}
+
+/** JSON-LD breadcrumb (Mason Wong › Work › Project): Google shows it in place of the raw URL */
+export function workBreadcrumbJsonLd(slug: string) {
+  const work = getWorkBySlug(slug);
+  if (!work) return null;
+
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: SITE_NAME, item: BASE_URL },
+      { '@type': 'ListItem', position: 2, name: 'Work', item: `${BASE_URL}/work` },
+      { '@type': 'ListItem', position: 3, name: work.name, item: `${BASE_URL}/work/${slug}` }
+    ]
+  };
+}
+
+/** JSON-LD ProfilePage for /about, pointing at the site-wide Person entity */
+export function aboutProfilePageJsonLd(url: string, description: string) {
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'ProfilePage',
+    url,
+    name: 'About Mason Wong',
+    description,
+    isPartOf: { '@id': WEBSITE_ID },
+    mainEntity: { '@id': PERSON_ID }
   };
 }

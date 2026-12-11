@@ -1,8 +1,8 @@
 import type { Metadata } from 'next';
 
-import { ProjectIndex } from '@/components/PortfolioSeo/PortfolioSeo';
+import { ProjectIndex, aboutProfilePageJsonLd } from '@/components/PortfolioSeo/PortfolioSeo';
 import { ABOUT_PAGE_PATH, getAboutMetaDescription, getAboutParagraphs } from '@/lib/aboutContent';
-import { BASE_URL } from '@/lib/site';
+import { BASE_URL, PERSON_IMAGE, SITE_NAME } from '@/lib/site';
 
 const title = 'About Mason Wong — Front-End Engineer in Singapore';
 const description = getAboutMetaDescription();
@@ -16,14 +16,15 @@ export const metadata: Metadata = {
     title,
     description,
     url: canonical,
-    images: `${BASE_URL}/images/work/me.webp`,
+    siteName: SITE_NAME,
+    images: PERSON_IMAGE,
     type: 'profile'
   },
   twitter: {
     card: 'summary_large_image',
     title,
     description,
-    images: `${BASE_URL}/images/work/me.webp`
+    images: PERSON_IMAGE
   }
 };
 
@@ -36,6 +37,10 @@ export default function AboutPage() {
 
   return (
     <article className="sr-only" aria-label="About Mason Wong">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(aboutProfilePageJsonLd(canonical, description)) }}
+      />
       <h1>About Mason Wong</h1>
       {paragraphs.map((paragraph) => (
         <p key={paragraph.slice(0, 24)}>{paragraph}</p>

@@ -19,7 +19,14 @@ import { FocusOverlay } from './focus/FocusOverlay';
 import { FocusSwipeParallaxContext } from './focus/FocusSwipeParallaxContext';
 import { FOCUS_SWIPE_GAP_PX } from './focus/focusMotion';
 import { useFocusMode } from './focus/useFocusMode';
-import { ensureSeatForWork, findExistingSeatForWork, getItemPosition, getWorkKey, parseGridCoords } from './grid/gridMath';
+import {
+  ensureSeatForWork,
+  findExistingSeatForWork,
+  getItemPosition,
+  getRepeatWindow,
+  getWorkKey,
+  parseGridCoords
+} from './grid/gridMath';
 import { useVisibleGridItems } from './grid/useVisibleGridItems';
 import { useIntroSequence } from './intro/useIntroSequence';
 import { InfiniteCanvasItem } from './InfiniteCanvasItem';
@@ -140,7 +147,7 @@ const InfiniteCanvas: React.FC<InfiniteCanvasProps> = ({
   const isMobile = window.innerWidth <= 480;
   const staggerMode: PeerReturnStagger = peerReturnStagger ?? (isMobile ? 'focus' : 'legacy');
 
-  const gapSize = isMobile ? window.innerWidth / 8 : window.innerWidth / 24; // Size of the gap between grid items
+  const gapSize = isMobile ? window.innerWidth / 8 : window.innerWidth / 16; // Size of the gap between grid items
   const cellWidth = isMobile ? window.innerWidth / 2.3 : window.innerWidth / 4.6;
   const cellHeight = (cellWidth * 3) / 5;
   // Mobile: tighter overscan — fewer mounted cards while panning
@@ -165,6 +172,11 @@ const InfiniteCanvas: React.FC<InfiniteCanvasProps> = ({
   const staggerOffset = (cellHeight + gapSize) * 0.5;
   const initialOffsetX = cellWidth / 2 + gapSize / 2;
   const cellMetrics = { cellWidth, cellHeight, gapSize, staggerOffset };
+  /** Screen size in seats at zoom 1: the grid spaces copies of a work further apart than this */
+  const repeatWindow = useMemo(
+    () => getRepeatWindow(window.innerWidth, window.innerHeight, { cellWidth, cellHeight, gapSize }),
+    [cellWidth, cellHeight, gapSize]
+  );
 
   const originCardKey = originCard ? getWorkKey(originCard.work) : null;
 
@@ -261,6 +273,7 @@ const InfiniteCanvas: React.FC<InfiniteCanvasProps> = ({
     staggerOffset,
     initialOffsetX,
     viewportPadding,
+    repeatWindow,
     gridVersion
   });
 
@@ -274,6 +287,7 @@ const InfiniteCanvas: React.FC<InfiniteCanvasProps> = ({
     workUsageCountRef,
     excludedWorkKeys,
     seedFactor,
+    repeatWindow,
     viewRef: camera.viewRef,
     cellWidth,
     cellHeight,

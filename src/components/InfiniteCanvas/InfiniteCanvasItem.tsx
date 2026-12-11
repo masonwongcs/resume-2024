@@ -15,6 +15,8 @@ import {
 } from 'motion/react';
 
 import { isImageCached, markImageLoaded, useImageLoad } from '@/hooks/useImageLoad';
+
+import { TileLayers, TileVideo } from './TileLayers';
 import { corsModeFor } from '@/lib/corsImage';
 
 import {
@@ -114,6 +116,49 @@ interface InfiniteCanvasItemProps {
 }
 
 const SEARCH_DIM_OPACITY = 0.22;
+/** Hover then click within this window flashes once, not twice */
+const FLASH_COOLDOWN_MS = 700;
+
+/**
+ * Hover lift (WorkTileLayer.lift). Animates the individual `translate`/`rotate`/`scale`
+ * properties, which stack with the parallax `transform`. Layers rest at `scale: 1.08`
+ * (see .infiniteCanvasItemLayer), so shadow scales are multiples of that.
+ */
+const LIFT_MS = 1000;
+const easeOut = 'cubic-bezier(0.25, 0.8, 0.3, 1)';
+const easeIn = 'cubic-bezier(0.55, 0, 0.9, 0.45)';
+const LIFT_OBJECT_FRAMES: Keyframe[] = [
+  { translate: '0 0', rotate: '0deg', easing: easeOut },
+  // Up, tipping a little as one end leads
+  { offset: 0.36, translate: '0 -11%', rotate: '-4deg', easing: 'ease-in-out' },
+  { offset: 0.46, translate: '0 -11.6%', rotate: '-3.5deg', easing: easeIn },
+  // Dropped: lands, settles level, one small bounce
+  { offset: 0.7, translate: '0 0', rotate: '0.8deg', easing: easeOut },
+  { offset: 0.83, translate: '0 -1.4%', rotate: '0deg', easing: easeIn },
+  { offset: 1, translate: '0 0', rotate: '0deg' }
+];
+const LIFT_REST_SCALE = 1.08;
+const LIFT_SHADOW_STEPS = [
+  { scale: LIFT_REST_SCALE, opacity: 1, easing: easeOut },
+  { offset: 0.36, scale: 0.88, opacity: 0.45, easing: 'ease-in-out' },
+  { offset: 0.46, scale: 0.87, opacity: 0.43, easing: easeIn },
+  // Impact spreads the shadow a touch
+  { offset: 0.7, scale: 1.13, opacity: 1, easing: easeOut },
+  { offset: 0.83, scale: 1.05, opacity: 0.9, easing: easeIn },
+  { offset: 1, scale: LIFT_REST_SCALE, opacity: 1 }
+];
+/**
+ * The shadow shrinks about its own centre (`origin`, % of the layer) without moving
+ * transform-origin, which would also shift the resting 1.08 scale off the poster:
+ * it scales about the layer centre and `translate` holds the origin point still.
+ */
+const liftShadowFrames = (origin?: string): Keyframe[] => {
+  const [ox, oy] = origin ? origin.split(' ').map(Number) : [50, 50];
+  return LIFT_SHADOW_STEPS.map(({ scale, ...rest }) => {
+    const k = LIFT_REST_SCALE - scale;
+    return { ...rest, scale: String(scale), translate: `${(k * (ox - 50)).toFixed(3)}% ${(k * (oy - 50)).toFixed(3)}%` };
+  });
+};
 const SEARCH_DIM_OPACITY_DURATION = 0.7;
 
 /** Stable 0–1 phase from item id so dance bounces aren't lockstep */
@@ -321,6 +366,29 @@ const InfiniteCanvasItemComponent: React.FC<InfiniteCanvasItemProps> = ({
   const isAwaitingStack = isClusterHold && !stackEntered;
   const isClustered = isClusterHold && stackEntered;
   const isFocusing = focusMode !== 'idle';
+  const hasLiveTile = !!work.tileVideo && !prefersReducedMotion;
+  // One-shot hover effects (Work.tileFlash, Work.tileWord): each bump remounts
+  // them so their CSS animations replay
+  const [flashKey, setFlashKey] = useState(0);
+  const [wordText, setWordText] = useState('');
+  const lastFlashAtRef = useRef(0);
+  const fireFlash = useCallback(() => {
+    const hasLift = work.layers?.some((layer) => layer.lift);
+    if ((!work.tileFlash && !work.tileWord && !hasLift) || prefersReducedMotion) return;
+    const now = performance.now();
+    // A click right after the hover effect shouldn't double-fire
+    if (now - lastFlashAtRef.current < FLASH_COOLDOWN_MS) return;
+    lastFlashAtRef.current = now;
+    const words = work.tileWord?.text;
+    if (words) setWordText(Array.isArray(words) ? words[Math.floor(Math.random() * words.length)]! : words);
+    setFlashKey((k) => k + 1);
+    if (hasLift) {
+      itemRef.current?.querySelectorAll<HTMLElement>('[data-lift]').forEach((el) => {
+        const frames = el.dataset.lift === 'shadow' ? liftShadowFrames(el.dataset.liftOrigin) : LIFT_OBJECT_FRAMES;
+        el.animate(frames, { duration: LIFT_MS });
+      });
+    }
+  }, [work.tileFlash, work.tileWord, work.layers, prefersReducedMotion]);
   const isFocusingRef = useRef(isFocusing);
   isFocusingRef.current = isFocusing;
   const globeRef = useRef<HTMLDivElement>(null);
@@ -664,11 +732,12 @@ const InfiniteCanvasItemComponent: React.FC<InfiniteCanvasItemProps> = ({
     if (isFocusing || isClusteredRef.current || !proximityEnabledRef.current) return;
     isPointerOverRef.current = true;
     setHot(true);
+    fireFlash();
     magnetX.set(0);
     magnetY.set(0);
     shineOpacity.set(1);
     zIndex.set(baseZIndexRef.current + 50);
-  }, [shineOpacity, isFocusing, zIndex, magnetX, magnetY, setHot]);
+  }, [shineOpacity, isFocusing, zIndex, magnetX, magnetY, setHot, fireFlash]);
 
   const handleMouseLeave = useCallback(() => {
     isPointerOverRef.current = false;
@@ -688,9 +757,10 @@ const InfiniteCanvasItemComponent: React.FC<InfiniteCanvasItemProps> = ({
     (e: React.MouseEvent) => {
       e.stopPropagation();
       if (focusMode === 'focused' || focusMode === 'exiting' || focusMode === 'returning') return;
+      fireFlash();
       onSelect(id, work);
     },
-    [onSelect, id, work, focusMode]
+    [onSelect, id, work, focusMode, fireFlash]
   );
 
   useEffect(() => {
@@ -805,6 +875,9 @@ const InfiniteCanvasItemComponent: React.FC<InfiniteCanvasItemProps> = ({
       ref={itemRef}
       className={styles.infiniteCanvasItem}
       data-focus={focusMode}
+      data-tile={hasCustomContent ? undefined : work.tile}
+      data-tile-shadow={hasCustomContent ? undefined : work.tileShadow}
+      data-shape={hasCustomContent || work.tile === 'cutout' ? undefined : work.tileShape}
       onClick={handleClick}
       onMouseMove={handleMouseMove}
       onMouseEnter={handleMouseEnter}
@@ -870,9 +943,12 @@ const InfiniteCanvasItemComponent: React.FC<InfiniteCanvasItemProps> = ({
         width,
         height,
         zIndex,
-        // Drop compositor layers when idle — permanent willChange on every card is expensive
+        // Drop compositor layers when idle — permanent willChange on every card is expensive.
+        // Live tiles (clock, marquee, Lottie, video) skip the hint while zooming into focus:
+        // a will-change layer would stretch its grid-size bitmap, so the soft text would
+        // snap sharp when the focus copy takes over. Without it the one card re-rasterises.
         willChange:
-          (focusMode !== 'idle' && !isFocusSettled) || peerReturnActiveRef.current
+          (focusMode !== 'idle' && !isFocusSettled && !hasLiveTile) || peerReturnActiveRef.current
             ? 'transform, opacity'
             : undefined,
         pointerEvents:
@@ -968,6 +1044,24 @@ const InfiniteCanvasItemComponent: React.FC<InfiniteCanvasItemProps> = ({
           <div className={styles.infiniteCanvasItemCustom} role="group" aria-label={work.name}>
             {customContent}
           </div>
+        ) : work.tileVideo && !prefersReducedMotion ? (
+          <TileVideo
+            video={work.tileVideo}
+            parallaxX={imageX}
+            parallaxY={imageY}
+            still={isTouchUi}
+            visible={isLoaded || isClusterHold}
+            workName={work.name}
+          />
+        ) : work.layers?.length ? (
+          <TileLayers
+            layers={work.layers}
+            parallaxX={imageX}
+            parallaxY={imageY}
+            still={isTouchUi}
+            visible={isLoaded || isClusterHold}
+            workName={work.name}
+          />
         ) : (
           <motion.img
             className={styles.infiniteCanvasItemImage}
@@ -985,6 +1079,39 @@ const InfiniteCanvasItemComponent: React.FC<InfiniteCanvasItemProps> = ({
             loading="eager"
             onLoad={() => markImageLoaded(imageSrc)}
           />
+        )}
+        {work.tileFlash &&
+          flashKey > 0 &&
+          work.tileFlash.points.map((point, i) => (
+            // Rides the image parallax; the image is drawn at 1.08 about its centre
+            <motion.span
+              key={`${flashKey}-${i}`}
+              className={styles.infiniteCanvasItemFlash}
+              data-flash-style={work.tileFlash?.style ?? 'camera'}
+              aria-hidden
+              style={{
+                left: `${50 + (point.x - 0.5) * 108}%`,
+                top: `${50 + (point.y - 0.5) * 108}%`,
+                x: isTouchUi ? 0 : imageX,
+                y: isTouchUi ? 0 : imageY,
+                ['--flash-size' as string]: point.size ?? 1
+              }}
+            />
+          ))}
+        {work.tileWord && flashKey > 0 && wordText && (
+          <motion.span
+            key={`word-${flashKey}`}
+            className={styles.infiniteCanvasItemWord}
+            aria-hidden
+            style={{
+              left: `${50 + (work.tileWord.x - 0.5) * 108}%`,
+              top: `${50 + (work.tileWord.y - 0.5) * 108}%`,
+              x: isTouchUi ? 0 : imageX,
+              y: isTouchUi ? 0 : imageY
+            }}
+          >
+            {wordText}
+          </motion.span>
         )}
         {!isTouchUi && (
           <motion.div

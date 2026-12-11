@@ -21,6 +21,7 @@
     "classnames": "^2.5.1",
     "hamburger-react": "^2.5.2",
     "lodash": "^4.17.21",
+    "lottie-web": "^5.13.0",
     "maath": "^0.10.4",
     "motion": "^12.23.26",
     "next": "15.5.7",

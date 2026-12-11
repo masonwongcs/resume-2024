@@ -1,0 +1,27 @@
+<svg id="still" role="img" aria-label="Qore3" xmlns="http://www.w3.org/2000/svg" width="1500" height="900" viewBox="-72 -24 240 144" fill="none">
+<style>
+  /* Loops every 3s: the orange square grows out of its bottom-right corner,
+     holds, then shrinks away into its top-left corner and grows out of the
+     bottom-right corner again. The pivot only moves while the square is full
+     size or has no size, so the switch never shows. */
+  .p { transform-box: fill-box; }
+  .square { transform-origin: 100% 100%; animation: q-grow 3s linear .2s infinite both; }
+  @keyframes q-grow {
+    0% { transform: scale(0); transform-origin: 100% 100%; animation-timing-function: cubic-bezier(.34,1.56,.64,1); }
+    20% { transform: scale(1); transform-origin: 100% 100%; }
+    70% { transform: scale(1); transform-origin: 0 0; animation-timing-function: cubic-bezier(.55,0,.75,.2); }
+    85% { transform: scale(0); transform-origin: 0 0; }
+    88%, 100% { transform: scale(0); transform-origin: 100% 100%; }
+  }
+  /* qore3_logomark.svg#still: the finished logo, no animation */
+  #still:target .p { animation: none; }
+  @media (prefers-reduced-motion: reduce) { .p { animation: none !important; } }
+</style>
+<g id="Qore3_Logomark_OnLight">
+<path d="M21.9619 47.9808C21.9619 33.6096 33.6085 21.963 47.9797 21.963C62.351 21.963 73.9976 33.6096 73.9976 47.9808H95.9478C95.9478 21.4833 74.4709 0.0127869 47.9797 0.0127869C21.4886 0.0127869 0.0117188 21.4833 0.0117188 47.9808C0.0117188 74.4719 21.4886 95.9488 47.9797 95.9488V73.9923C33.6085 73.9923 21.9619 62.3456 21.9619 47.9808Z" fill="#292929" />
+<path d="M47.9805 47.9744V95.9424L65.9717 77.9512V65.9592H77.9637L95.9485 47.9744H47.9805Z" fill="#292929" />
+<path d="M73.9997 47.9744H95.9499L73.2578 41.8217C73.7375 43.7916 73.9997 45.8574 73.9997 47.9744Z" fill="black" />
+<path d="M47.9808 73.9987C45.8574 73.9987 43.8044 73.7365 41.8281 73.2568L47.9808 95.9488V73.9987Z" fill="black" />
+<path class="p square" d="M95.9489 71.9584H71.9648V95.9424H95.9489V71.9584Z" fill="#FF8000" />
+</g>
+</svg>

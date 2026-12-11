@@ -20,6 +20,9 @@ import {
   type OriginCardConfig,
   OriginHeroCard,
   type WorkHandAnnotation,
+  type WorkScreen,
+  type WorkTileLayer,
+  type WorkTileVideo,
   listeningCustomCard,
   menuBallCustomCard,
   pulseCustomCard
@@ -39,6 +42,12 @@ export interface PortfolioWork {
   image: string;
   video?: string;
   thumbnail?: string;
+  shareImage?: string;
+  screens?: WorkScreen[];
+  layers?: WorkTileLayer[];
+  tileVideo?: WorkTileVideo;
+  tile?: 'box' | 'cutout';
+  tileShape?: 'landscape' | 'square' | 'portrait';
   description: string;
   handAnnotation?: WorkHandAnnotation;
 }
@@ -120,8 +129,11 @@ const LandingExperience = ({ works }: LandingExperienceProps) => {
               exit={reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 1.015 }}
               transition={{ duration: reduceMotion ? 0 : 0.45, ease: [0.16, 1, 0.3, 1] }}
             >
+              {/* Not an h1: each route's page renders its own (home, about, project name) */}
               <section className="sr-only">
-                <h1>Mason Wong, Front-End Engineer in Singapore</h1>
+                <p>
+                  <strong>Mason Wong, Front-End Engineer in Singapore</strong>
+                </p>
                 <p>
                   I&apos;m Mason Wong, a front-end engineer with over {years} years of experience building thoughtful
                   interfaces for web and mobile.

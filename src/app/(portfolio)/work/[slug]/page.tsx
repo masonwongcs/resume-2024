@@ -3,9 +3,10 @@ import type { Metadata } from 'next';
 import {
   WorkCaseArticle,
   getWorkMetaDescription,
+  workBreadcrumbJsonLd,
   workCreativeWorkJsonLd
 } from '@/components/PortfolioSeo/PortfolioSeo';
-import { BASE_URL } from '@/lib/site';
+import { BASE_URL, SITE_NAME } from '@/lib/site';
 import { ALL_WORK_SLUGS, getWorkBySlug } from '@/lib/workSlug';
 
 interface WorkSlugPageParams {
@@ -44,7 +45,7 @@ export async function generateMetadata({
   const rawDescription = typeof work.description === 'string' ? work.description : undefined;
   const description = rawDescription ? getWorkMetaDescription(rawDescription) : undefined;
   const canonical = `${BASE_URL}/work/${slug}`;
-  const image = resolveOgImage(work.thumbnail || work.image);
+  const image = resolveOgImage(work.shareImage || work.thumbnail || work.image);
 
   return {
     title,
@@ -54,6 +55,7 @@ export async function generateMetadata({
       title,
       description,
       url: canonical,
+      siteName: SITE_NAME,
       images: image,
       type: 'website'
     },
@@ -77,13 +79,13 @@ export default async function WorkSlugPage({ params }: { params: Promise<WorkSlu
 
   if (!work) return null;
 
-  const jsonLd = workCreativeWorkJsonLd(slug);
+  const jsonLd = [workCreativeWorkJsonLd(slug), workBreadcrumbJsonLd(slug)].filter(Boolean);
 
   return (
     <>
-      {jsonLd ? (
-        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
-      ) : null}
+      {jsonLd.map((data, i) => (
+        <script key={i} type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(data) }} />
+      ))}
       <WorkCaseArticle slug={slug} />
     </>
   );

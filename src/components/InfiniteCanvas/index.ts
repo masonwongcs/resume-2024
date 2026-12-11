@@ -37,6 +37,9 @@ export type {
   OriginCardConfig,
   OriginCardRenderProps,
   PeerReturnStagger,
-  Work
+  Work,
+  WorkScreen,
+  WorkTileLayer,
+  WorkTileVideo
 } from './types';
 export { OriginMarqueeCard } from './OriginMarqueeCard';

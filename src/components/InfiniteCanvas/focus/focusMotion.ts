@@ -95,6 +95,25 @@ export const focusSwipeSeatProgress = (
 };
 
 export const FOCUS_MORPH_FALLBACK_MS = 520;
+/**
+ * Live tiles (clock, marquee, Lottie, video) hand over to a second live copy in
+ * the focus card. The 520ms fallback fires while the zoom spring is still ~1.5%
+ * short, so that copy lands a few px off and the sharp content visibly jolts.
+ * Give them a later safety net so the hand-off waits for the spring to finish
+ * (~0.9s); image tiles keep the snappier fallback.
+ */
+export const FOCUS_MORPH_LIVE_FALLBACK_MS = 1200;
+/** Live tiles: how long the canvas tile stays under the focus copy's fade-in (see TileLayers) */
+export const FOCUS_LIVE_CROSSFADE_MS = 240;
+
+/**
+ * Tiles whose zoomed canvas copy doesn't match the focus card pixel for pixel:
+ * live content (Chrome stretches a lower-res bitmap during the zoom) and
+ * transparent cutouts / parallax layers (drop-shadow silhouettes, layer
+ * offsets). They wait for the zoom to finish and cross-fade instead of swapping.
+ */
+export const crossfadesIntoFocus = (work: { tileVideo?: unknown; tile?: string; layers?: unknown[] }) =>
+  Boolean(work.tileVideo) || work.tile === 'cutout' || Boolean(work.layers?.length);
 /** How long after the focus card starts home before peers follow */
 export const FOCUS_PEERS_RETURN_DELAY_MS = 50;
 /** Min horizontal travel (px) to count as a focus gallery swipe */

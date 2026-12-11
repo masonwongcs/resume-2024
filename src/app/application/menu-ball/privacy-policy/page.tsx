@@ -1,4 +1,22 @@
+import type { Metadata } from 'next';
+
 import styles from './page.module.scss';
+
+import { BASE_URL, SITE_NAME } from '@/lib/site';
+
+const title = 'Menu Ball Privacy Policy';
+const description =
+  'Privacy policy for Menu Ball, the macOS menu bar fidget app. Menu Ball does not collect, store or share your personal data.';
+const canonical = `${BASE_URL}/application/menu-ball/privacy-policy`;
+const image = `${BASE_URL}/images/application/menu-ball/screen-1.jpg`;
+
+export const metadata: Metadata = {
+  title,
+  description,
+  alternates: { canonical },
+  openGraph: { title, description, url: canonical, siteName: SITE_NAME, images: image, type: 'website' },
+  twitter: { card: 'summary_large_image', title, description, images: image }
+};
 
 export default function Page() {
   return (

@@ -8,6 +8,8 @@ import { motion, useTransform, type MotionValue } from 'motion/react';
 
 import { markImageLoaded } from '@/hooks/useImageLoad';
 
+import { FocusTileVideo } from '../TileLayers';
+import type { Work } from '../types';
 import { focusSwipeSeatProgress } from './focusMotion';
 
 /** Card crossfade on the swipe track — softens the hard “next slide” on chevron nav */
@@ -25,6 +27,10 @@ export const FocusSwipeCard: React.FC<{
   borderRadius: number;
   panelSrc: string;
   workName: string;
+  tile?: Work['tile'];
+  tileShadow?: Work['tileShadow'];
+  tileShape?: Work['tileShape'];
+  tileVideo?: Work['tileVideo'];
   /** Custom hero instead of the work image (e.g. Cover Flow) */
   banner?: React.ReactNode;
   setFocusCardNode?: (node: HTMLDivElement | null) => void;
@@ -42,6 +48,10 @@ export const FocusSwipeCard: React.FC<{
   borderRadius,
   panelSrc,
   workName,
+  tile,
+  tileShadow,
+  tileShape,
+  tileVideo,
   banner,
   setFocusCardNode,
   setFocusImageNode
@@ -62,6 +72,9 @@ export const FocusSwipeCard: React.FC<{
       ref={isCurrent ? setFocusCardNode : undefined}
       className={styles.infiniteCanvasFocusCard}
       data-origin={isOriginWork ? 'true' : undefined}
+      data-tile={isOriginWork ? undefined : tile}
+      data-tile-shadow={isOriginWork ? undefined : tileShadow}
+      data-shape={isOriginWork || tile === 'cutout' ? undefined : tileShape}
       style={{
         width: detailWidth,
         height: scaledScreenHeight,
@@ -87,6 +100,9 @@ export const FocusSwipeCard: React.FC<{
           onLoad={isCurrent ? () => markImageLoaded(panelSrc) : undefined}
         />
       )}
+      {!isOriginWork && !banner && tileVideo && !reducedMotion ? (
+        <FocusTileVideo video={tileVideo} />
+      ) : null}
     </motion.div>
   );
 };
