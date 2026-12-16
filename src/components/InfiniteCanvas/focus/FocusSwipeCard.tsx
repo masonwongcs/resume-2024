@@ -6,10 +6,9 @@ import React from 'react';
 
 import { motion, useTransform, type MotionValue } from 'motion/react';
 
-import { markImageLoaded } from '@/hooks/useImageLoad';
-
 import { FocusTileVideo } from '../TileLayers';
 import type { Work } from '../types';
+import { FocusHeroImage } from './FocusHeroImage';
 import { focusSwipeSeatProgress } from './focusMotion';
 
 /** Card crossfade on the swipe track — softens the hard “next slide” on chevron nav */
@@ -89,15 +88,11 @@ export const FocusSwipeCard: React.FC<{
           {banner}
         </div>
       ) : (
-        <img
-          ref={isCurrent ? setFocusImageNode : undefined}
-          className={styles.infiniteCanvasFocusCardImage}
+        <FocusHeroImage
           src={panelSrc}
           alt={isCurrent ? workName : ''}
-          draggable={false}
-          decoding="async"
-          fetchPriority={isCurrent ? 'high' : 'auto'}
-          onLoad={isCurrent ? () => markImageLoaded(panelSrc) : undefined}
+          imageRef={isCurrent ? setFocusImageNode : undefined}
+          priority={isCurrent ? 'high' : 'auto'}
         />
       )}
       {!isOriginWork && !banner && tileVideo && !reducedMotion ? (

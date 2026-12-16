@@ -857,6 +857,7 @@ const CoverFlowItemCard = memo(function CoverFlowItemCard({
     >
       <motion.div
         className={styles.flipper}
+        data-flat={enableFlip ? undefined : ''}
         initial={false}
         animate={
           reduceMotion

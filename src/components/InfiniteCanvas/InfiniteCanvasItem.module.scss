@@ -353,10 +353,18 @@
       // cqw shadows below scale with the tile, so the zoom into focus doesn't
       // stretch a fixed 16px shadow ~4× and then snap it back at the hand-off
       container-type: size;
+      // Work.tileFit. The `scale` property, so it stacks with Motion's transform
+      scale: var(--tile-fit, 1);
+      transition: scale 0.3s ease-out;
 
       &:before {
         display: none;
       }
+    }
+
+    // Back to the exported size as it opens: the focus hero takes over at that size
+    &[data-focus='focused'] .infiniteCanvasItemInner {
+      scale: 1;
     }
 
     // Shadow follows the object's own silhouette

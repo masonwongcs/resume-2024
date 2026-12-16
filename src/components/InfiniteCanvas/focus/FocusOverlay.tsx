@@ -7,11 +7,11 @@ import React, { useCallback, useRef } from 'react';
 import { AnimatePresence, type MotionValue, motion } from 'motion/react';
 
 import { LiquidGlass } from '@/components/Glisse';
-import { markImageLoaded } from '@/hooks/useImageLoad';
 
 import { HandAnnotation } from '../HandAnnotation';
 import { FocusTileVideo } from '../TileLayers';
 import type { FocusSnapshot, Work } from '../types';
+import { FocusHeroImage } from './FocusHeroImage';
 import { FocusScreens } from './FocusScreens';
 import { FocusSwipeCard } from './FocusSwipeCard';
 import { FOCUS_LINK_ARROW, FocusSwipeCopy, formatUrl } from './FocusSwipeCopy';
@@ -329,16 +329,7 @@ export const FocusOverlay: React.FC<FocusOverlayProps> = ({
                                     <div className={styles.infiniteCanvasFocusCardBanner}>{focusedFocusBanner}</div>
                                   ) : (
                                     <>
-                                      <img
-                                        ref={setFocusImageNode}
-                                        className={styles.infiniteCanvasFocusCardImage}
-                                        src={focusImageSrc}
-                                        alt={focusedWork.name}
-                                        draggable={false}
-                                        decoding="async"
-                                        fetchPriority="high"
-                                        onLoad={() => markImageLoaded(focusImageSrc)}
-                                      />
+                                      <FocusHeroImage src={focusImageSrc} alt={focusedWork.name} imageRef={setFocusImageNode} />
                                       {focusedWork.tileVideo && !prefersReducedMotion ? (
                                         <FocusTileVideo video={focusedWork.tileVideo} />
                                       ) : null}
@@ -372,16 +363,7 @@ export const FocusOverlay: React.FC<FocusOverlayProps> = ({
                                   <div className={styles.infiniteCanvasFocusCardBanner}>{focusedFocusBanner}</div>
                                 ) : (
                                   <>
-                                    <img
-                                      ref={setFocusImageNode}
-                                      className={styles.infiniteCanvasFocusCardImage}
-                                      src={focusImageSrc}
-                                      alt={focusedWork.name}
-                                      draggable={false}
-                                      decoding="async"
-                                      fetchPriority="high"
-                                      onLoad={() => markImageLoaded(focusImageSrc)}
-                                    />
+                                    <FocusHeroImage src={focusImageSrc} alt={focusedWork.name} imageRef={setFocusImageNode} />
                                     {focusedWork.tileVideo && !prefersReducedMotion ? (
                                       <FocusTileVideo video={focusedWork.tileVideo} />
                                     ) : null}

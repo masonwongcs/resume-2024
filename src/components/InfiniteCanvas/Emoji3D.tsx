@@ -19,7 +19,7 @@ type Emoji3DProps = {
 /** Inline 3D icon that sits on the text baseline like a word. */
 export const Emoji3D = ({ name, wave = false, className }: Emoji3DProps) => (
   <span className={cx(styles.icon, wave && styles.wave, className)} data-icon={name} aria-hidden>
-    <img src={`/images/emoji/${name}.png`} alt="" draggable={false} decoding="async" />
+    <img src={`/images/emoji/${name}.webp`} alt="" draggable={false} decoding="async" />
   </span>
 );
 
