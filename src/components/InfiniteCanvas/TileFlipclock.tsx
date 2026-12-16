@@ -95,6 +95,7 @@ const FlipCard: React.FC<{ value: number; duration: number }> = ({ value, durati
           />
         </React.Fragment>
       )}
+      <i className={styles.hinge} />
     </div>
   );
 };
@@ -194,12 +195,20 @@ export const SyncedFlipclock: React.FC<{
       {ready && (
         <div
           className={styles.face}
+          // Plain HTML: the header glass redraws it from layout (LiquidGlass), which is
+          // also why the hinge and the colon dots are elements and not pseudo-elements
+          data-glass-dom=""
           aria-hidden="true"
           style={{ fontSize: (width * FACE_WIDTH) / FACE_EM }}
         >
           {pairs.map((pair, i) => (
             <React.Fragment key={i}>
-              {i > 0 && <span className={styles.colon} />}
+              {i > 0 && (
+                <span className={styles.colon}>
+                  <i />
+                  <i />
+                </span>
+              )}
               <div className={styles.pair}>
                 <FlipCard value={pair[0]} duration={duration} />
                 <FlipCard value={pair[1]} duration={duration} />

@@ -191,6 +191,7 @@ const WORK_HISTORY = [
     thumbnail: '/images/work/flipclock_cutout.webp',
     shareImage: '/images/work/flipclock_cutout.png',
     tile: 'cutout' as const,
+    tileFit: 1.2,
     tileVideo: { flipclock: true },
     description:
       'Developed a versatile NPM package for integrating stylish flip clock components into React projects. The package features customizable designs, multiple time formats, and countdown functionality. Implemented smooth flip animations and responsive layouts, enabling developers to easily add visually striking time displays to their applications, suitable for various use cases from event countdowns to real-time clocks.'
@@ -203,6 +204,7 @@ const WORK_HISTORY = [
     thumbnail: '/images/work/clicktomeow_cutout.webp',
     shareImage: '/images/work/clicktomeow_cutout.png',
     tile: 'cutout' as const,
+    tileFit: 1.35,
     tileVideo: { lottie: '/images/work/clicktomeow_cat.json', scale: 0.8 },
     description:
       "Created a whimsical and interactive web experience that brings joy through the simple act of clicking. Each click triggers a delightful 'meow' sound, accompanied by playful animations. Implemented a variety of cat-themed visual elements and a click counter, providing users with a fun, stress-relieving break in their day and showcasing creative front-end development skills."
@@ -215,6 +217,7 @@ const WORK_HISTORY = [
     thumbnail: '/images/work/meow_cutout.webp',
     shareImage: '/images/work/meow_cutout.png',
     tile: 'cutout' as const,
+    tileFit: 1.25,
     tileShadow: 'baked' as const,
     // Square 900px centre crop of the 1500x900 frame, so scale 1 lines up with the poster
     tileVideo: {
@@ -243,6 +246,7 @@ const WORK_HISTORY = [
     thumbnail: '/images/work/photography_cutout.webp',
     shareImage: '/images/work/photography_cutout.png',
     tile: 'cutout' as const,
+    tileFit: 1.12,
     tileShadow: 'baked' as const,
     // Flash window on the top plate, in the 1500x900 frame
     tileFlash: { points: [{ x: 0.495, y: 0.308 }] },
@@ -265,6 +269,7 @@ const WORK_HISTORY = [
     thumbnail: '/images/work/qore3_logomark.svg',
     focusThumbnail: '/images/work/qore3_logomark.svg#still',
     tile: 'cutout' as const,
+    tileFit: 1.1,
     screens: [{ src: '/images/work/qore3.jpg', alt: 'Qore3 homepage' }],
     description:
       'Led the front-end development for Qore3, a Web3 infrastructure company focused on building reliable systems for trading desks, fintechs, and Web2 companies entering the space. The site was crafted to reflect Qore3’s clean, technical ethos — with fast performance, responsive layouts, and a modern design system that communicates trust and capability. I worked closely with the brand and content teams to ensure the experience aligned with the company’s positioning as “the infrastructure layer Web3 should’ve had all along.”'
@@ -285,6 +290,7 @@ const WORK_HISTORY = [
     thumbnail: '/images/work/liverum_cutout.webp',
     shareImage: '/images/work/liverum_cutout.png',
     tile: 'cutout' as const,
+    tileFit: 1.35,
     tileVideo: {
       webm: '/images/work/liverum_logo.webm',
       // Safari/iOS: the Liverum site's own logo.mov (audio stripped), framed looser
@@ -304,6 +310,7 @@ const WORK_HISTORY = [
     thumbnail: '/images/work/progressiveperformance_cutout.webp',
     shareImage: '/images/work/progressiveperformance_cutout.png',
     tile: 'cutout' as const,
+    tileFit: 1.2,
     tileShadow: 'baked' as const,
     // Same frame split in two, so the dumbbell lifts off its shadow on hover
     layers: [
@@ -326,6 +333,7 @@ const WORK_HISTORY = [
     thumbnail: '/images/work/menuball_cutout.webp',
     shareImage: '/images/work/menuball_cutout.png',
     tile: 'cutout' as const,
+    tileFit: 1.1,
     description:
       'A tiny macOS menu bar app for those moments when you just need something to fidget with. Click once and a physics ball drops onto your desktop. Drag it, toss it, bounce it around. Free on the Mac App Store.',
     handAnnotation: {

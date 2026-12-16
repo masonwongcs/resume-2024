@@ -48,6 +48,7 @@ export interface PortfolioWork {
   tileVideo?: WorkTileVideo;
   tile?: 'box' | 'cutout';
   tileShape?: 'landscape' | 'square' | 'portrait';
+  tileFit?: number;
   description: string;
   handAnnotation?: WorkHandAnnotation;
 }

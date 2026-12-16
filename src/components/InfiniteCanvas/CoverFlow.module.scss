@@ -170,6 +170,39 @@
   transform: scaleY(-1);
 }
 
+// The ripple filter sits on .reflectionFlip. If anything inside it has its own
+// compositor layer (3D transform, hidden backface), the GPU re-runs the noise filter
+// on every frame the canvas moves. Flat, it is drawn once and cached as a bitmap.
+.reflection .cardFace {
+  transform: none;
+  backface-visibility: visible;
+  -webkit-backface-visibility: visible;
+}
+
+// Covers that can't flip (the grid tile) need no 3D scene inside them. Flat, the
+// cover, sheen and reflection are one GPU layer instead of five; the fan itself
+// comes from the card around them. !important: Motion writes these inline.
+.flipper[data-flat] {
+  transform: none !important;
+  transform-style: flat !important;
+  will-change: auto;
+
+  .cardFace {
+    transform: none;
+    backface-visibility: visible;
+    -webkit-backface-visibility: visible;
+  }
+
+  .reflection {
+    // What rotateX(12deg) looks like without perspective: cos(12deg)
+    transform: scaleY(0.978);
+    transform-style: flat;
+    will-change: auto;
+    backface-visibility: visible;
+    -webkit-backface-visibility: visible;
+  }
+}
+
 .reflectionFade {
   position: absolute;
   inset: 0;

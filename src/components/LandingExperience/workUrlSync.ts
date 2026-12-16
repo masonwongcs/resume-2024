@@ -69,6 +69,11 @@ export const useWorkUrlSync = (canvasBridgeRef: React.RefObject<CanvasFocusBridg
   // Opening a card pushes /work/[slug]; uncached, its RSC fetch + commit lands mid-morph.
   // Warm every focus route (one per idle slot) so first opens match repeat opens.
   useEffect(() => {
+    // Data saver or a 2G/3G link: the ~27 warm-up fetches would compete with the
+    // images on screen. Cards still open; the first open of each just fetches then.
+    const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } })
+      .connection;
+    if (connection?.saveData || /(^|-)(2g|3g)$/.test(connection?.effectiveType ?? '')) return;
     const paths = [ABOUT_PAGE_PATH, ...ALL_WORK_SLUGS.map((slug) => `${WORK_PATH_PREFIX}${slug}`)];
     const idle =
       typeof window.requestIdleCallback === 'function'

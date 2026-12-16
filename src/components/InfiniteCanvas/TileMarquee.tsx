@@ -110,6 +110,8 @@ export const SyncedMarquee: React.FC<{
         // 1em = 1% of the window width, so every size below scales with the tile
         <div
           className={styles.window}
+          // Plain HTML: the header glass redraws it from layout (LiquidGlass)
+          data-glass-dom=""
           aria-hidden="true"
           style={{ fontSize: (width * WINDOW_WIDTH) / 100 }}
         >

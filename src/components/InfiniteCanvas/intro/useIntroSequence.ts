@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type MutableRefObject, type RefObject } from 'react';
 
 import { isImageCached, preloadImage, preloadImages } from '@/hooks/useImageLoad';
+import { gridImageFor, tilePixels } from '@/lib/gridImage';
 import { useHomeStore } from '@/store';
 
 import {
@@ -180,7 +181,7 @@ export const useIntroSequence = ({
   useEffect(() => {
     if (!prefersReducedMotion) return;
 
-    const srcs = works.slice(0, 8).map((work) => work.thumbnail || work.image);
+    const srcs = works.slice(0, 8).map((work) => gridImageFor(work.thumbnail || work.image, tilePixels(cellWidth * (work.tileFit ?? 1))));
     const cancel = preloadImages(srcs, {
       onProgress: ({ loaded, total }) => {
         if (total === 0) {
@@ -594,7 +595,10 @@ export const useIntroSequence = ({
       introStackRef.current = stackEntries.map(({ item }) => ({
         id: item.id,
         // Custom origin may have no poster — empty src is treated as ready in stack enter
-        src: item.work.thumbnail || item.work.image || '',
+        src: gridImageFor(
+          item.work.thumbnail || item.work.image || '',
+          tilePixels(cellWidth * (item.work.tileFit ?? 1))
+        ),
         item
       }));
       introCompletedIdsRef.current = new Set();

@@ -84,6 +84,13 @@ export interface Work {
    * and focus card skip their added drop-shadow (it would double up).
    */
   tileShadow?: 'baked';
+  /**
+   * Grid-only size of a cutout, to even out visual weight: art that fills little of its
+   * 5:3 frame looks small next to the cards. 1 = as exported. Keep the art inside the
+   * cell (about 90% of its height). Eases back to 1 when opened, so the focus hero is
+   * unaffected.
+   */
+  tileFit?: number;
   /** Visible shape of a `box` tile inside its 5:3 cell. Defaults to `landscape` (fills the cell). */
   tileShape?: 'landscape' | 'square' | 'portrait';
   /**

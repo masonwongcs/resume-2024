@@ -232,6 +232,23 @@ const FROST_EASE = 0.1;
 const LIVE_CANVAS_MS = 100;
 // The same, under heavy frost, where changes are mostly blurred away.
 const LIVE_CANVAS_FROSTED_MS = 200;
+// Copying the capture into WebGL is nearly free in some browsers and takes several
+// milliseconds in others (Safari), in proportion to its size. It is timed, and once
+// most copies take longer than SLOW_UPLOAD_MS the glass captures at half resolution while what's
+// behind it moves, and sharpens SETTLE_MS after it stops.
+const SLOW_UPLOAD_MS = 1;
+const UPLOAD_SAMPLES = 12;
+const SETTLE_MS = 160;
+const upload = { slow: false, samples: 0, over: 0 };
+const timeUpload = (ms: number) => {
+  if (upload.slow) return;
+  if (ms > SLOW_UPLOAD_MS) upload.over += 1;
+  if (++upload.samples < UPLOAD_SAMPLES) return;
+  // The majority, not the average: one stall shouldn't decide it
+  upload.slow = upload.over > UPLOAD_SAMPLES / 2;
+  upload.samples = 0;
+  upload.over = 0;
+};
 // Upper bound on blur taps each side; the shader uses fewer for small blurs.
 const MAX_TAPS = 12;
 // GPU buffers and the canvas grow and shrink in steps of this many device px,
@@ -250,6 +267,11 @@ const stepUp = (n: number, step: number) => Math.ceil(n / step) * step;
  * matches the element in the same frame instead of trailing it by one.
  */
 const LIQUID_GLASS_SYNC = 'liquidglass:sync';
+// Average frame time above which the page counts as struggling, how long that
+// verdict holds (so it doesn't flip back and forth), and the gap that is ignored.
+const STRAINED_FRAME_MS = 20;
+const STRAINED_HOLD_MS = 4000;
+const STALL_MS = 250;
 // How much deeper the lens bends at full --glass-wobble.
 const WOBBLE_DEPTH = 0.9;
 
@@ -332,7 +354,7 @@ const intersects = (rect: DOMRect, left: number, top: number, right: number, bot
 
 // A cross-origin bitmap taints the capture, and the next texture upload then throws
 // and stops the frame loop, freezing whatever was under the pill.
-const readableImage = (img: HTMLImageElement) => {
+const readableImage = (img: HTMLImageElement | HTMLVideoElement) => {
   // A CORS-mode image only finishes loading if its host allowed it, so it can't taint.
   if (img.crossOrigin === 'anonymous') return true;
   try {
@@ -380,12 +402,15 @@ const applyClips = (
   ctx: CanvasRenderingContext2D,
   candidates: ClipCandidate[],
   box: DOMRect,
-  skip: HTMLElement | null
+  warp: HTMLElement | null,
+  /** The picture is drawn into its on-screen bounds (see drawnBox), so its clips are too */
+  squash = false
 ) => {
   for (const { node, radius } of candidates) {
+    const turned = warp != null && warp.contains(node);
     // Overflow boxes inside a strongly turned 3D card turn with it; the picture's
     // projected corners already account for them.
-    if (skip && skip.contains(node)) continue;
+    if (turned && !squash) continue;
     const outer = node.getBoundingClientRect();
     const inset = Math.min(radius, outer.width / 2, outer.height / 2);
     if (
@@ -395,7 +420,7 @@ const applyClips = (
       box.bottom <= outer.bottom - inset
     )
       continue;
-    const clip = flatBox(node);
+    const clip = turned ? { x: outer.left, y: outer.top, w: outer.width, h: outer.height } : flatBox(node);
     const fit = node.offsetWidth > 0 ? clip.w / node.offsetWidth : 1;
     const r = Math.max(0, Math.min(radius * fit, clip.w / 2, clip.h / 2));
     ctx.beginPath();
@@ -434,6 +459,8 @@ const chainOf = (el: Element | null): ChainInfo => {
   let scale = parent.scale;
   let tilt = parent.tilt;
   let ownWarp = false;
+  // The standalone `scale` property isn't part of `transform`
+  if (style.scale && style.scale !== 'none') scale *= parseFloat(style.scale) || 1;
   const transform = style.transform;
   if (transform && transform !== 'none') {
     const m = new DOMMatrix(transform);
@@ -838,7 +865,12 @@ const makeLinear = (ctx: CanvasRenderingContext2D, spec: LinearSpec, x: number, 
   return gradient;
 };
 
-type BoxStyle = { color: string | null; layers: LinearSpec[]; radius: number };
+type BoxStyle = {
+  color: string | null;
+  layers: LinearSpec[];
+  /** Top left, top right, bottom right, bottom left */
+  radii: number[];
+};
 
 // Custom cards (music, etc.) are built from CSS backgrounds, not images.
 const boxStyleOf = (el: HTMLElement): BoxStyle | null => {
@@ -854,14 +886,159 @@ const boxStyleOf = (el: HTMLElement): BoxStyle | null => {
           .reverse()
       : [];
   if (!color && layers.length === 0) return null;
-  return { color, layers, radius: parseFloat(style.borderTopLeftRadius) || 0 };
+  const radii = [
+    style.borderTopLeftRadius,
+    style.borderTopRightRadius,
+    style.borderBottomRightRadius,
+    style.borderBottomLeftRadius
+  ].map((value) => parseFloat(value) || 0);
+  return { color, layers, radii };
+};
+
+// Live tiles that are plain HTML (the flip clock, the marquee window) mark their
+// root with this, and their boxes and text are redrawn from layout.
+const LIVE_DOM = '[data-glass-dom]';
+// Live tiles that are an inline SVG (Lottie).
+const LIVE_VECTOR = '[class*="infiniteCanvasItemLottie"]';
+// How often video and Lottie under the glass count as a new picture.
+const LIVE_FPS = 30;
+// The same where copying the capture is slow (see upload): the tile itself still
+// plays at full rate, only its picture in the glass steps.
+const LIVE_FPS_SLOW = 12;
+
+const hasOwnText = (el: HTMLElement) =>
+  [...el.childNodes].some((child) => child.nodeType === Node.TEXT_NODE && child.nodeValue?.trim());
+
+// A flap turning about its hinge is flat art squashed toward it, so its on-screen
+// bounds are the right box to draw into. Anything else keeps its untilted box.
+const drawnBox = (el: HTMLElement, rect: DOMRect, warp: HTMLElement | null) =>
+  warp ? { x: rect.left, y: rect.top, w: rect.width, h: rect.height } : flatBox(el);
+
+type TextLine = { text: string; left: number; middle: number };
+const textLines = new WeakMap<HTMLElement, { key: string; lines: TextLine[] }>();
+
+// Where the browser broke an element's text into lines, in the element's own
+// untransformed pixels. Only measured again when the text or its size changes.
+const linesOf = (el: HTMLElement, font: string): TextLine[] => {
+  const text = el.textContent ?? '';
+  const key = `${el.offsetWidth}|${font}|${text}`;
+  const cached = textLines.get(el);
+  if (cached?.key === key) return cached.lines;
+  const box = el.getBoundingClientRect();
+  const lines: TextLine[] = [];
+  if (box.width <= 0 || box.height <= 0) return lines;
+  const range = document.createRange();
+  let lastTop = NaN;
+  el.childNodes.forEach((child) => {
+    if (child.nodeType !== Node.TEXT_NODE) return;
+    for (const word of (child.nodeValue ?? '').matchAll(/\S+/g)) {
+      range.setStart(child, word.index);
+      range.setEnd(child, word.index + word[0].length);
+      const r = range.getBoundingClientRect();
+      const line = lines[lines.length - 1];
+      if (line && Math.abs(r.top - lastTop) < r.height / 2) {
+        line.text += ` ${word[0]}`;
+        continue;
+      }
+      lastTop = r.top;
+      lines.push({
+        text: word[0],
+        left: ((r.left - box.left) / box.width) * el.offsetWidth,
+        middle: ((r.top + r.height / 2 - box.top) / box.height) * el.offsetHeight
+      });
+    }
+  });
+  textLines.set(el, { key, lines });
+  return lines;
+};
+
+type Box = { x: number; y: number; w: number; h: number };
+
+const drawText = (ctx: CanvasRenderingContext2D, el: HTMLElement, box: Box) => {
+  if (el.offsetWidth <= 0 || el.offsetHeight <= 0) return;
+  const style = getComputedStyle(el);
+  const font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+  const lines = linesOf(el, font);
+  ctx.translate(box.x, box.y);
+  ctx.scale(box.w / el.offsetWidth, box.h / el.offsetHeight);
+  ctx.font = font;
+  ctx.fillStyle = style.color;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'alphabetic';
+  if ('letterSpacing' in ctx) ctx.letterSpacing = style.letterSpacing === 'normal' ? '0px' : style.letterSpacing;
+  for (const { text, left, middle } of lines) {
+    const { fontBoundingBoxAscent: up, fontBoundingBoxDescent: down } = ctx.measureText(text);
+    ctx.fillText(text, left, middle + (up - down) / 2);
+  }
+};
+
+const pathCache = new WeakMap<SVGPathElement, { d: string; path: Path2D }>();
+
+// Redraws a Lottie's SVG from its paths. Covers what these animations use: solid
+// fills and strokes, transforms and opacity, clipped to the artboard.
+const drawVector = (ctx: CanvasRenderingContext2D, host: HTMLElement, box: Box) => {
+  const svg = host.querySelector('svg');
+  if (!svg || host.offsetWidth <= 0 || host.offsetHeight <= 0) return;
+  ctx.translate(box.x, box.y);
+  ctx.scale(box.w / host.offsetWidth, box.h / host.offsetHeight);
+  const art = svg.viewBox.baseVal;
+  if (art && art.width > 0 && art.height > 0) {
+    // preserveAspectRatio="xMidYMid meet"
+    const fit = Math.min(host.offsetWidth / art.width, host.offsetHeight / art.height);
+    const w = art.width * fit;
+    const h = art.height * fit;
+    ctx.beginPath();
+    ctx.rect((host.offsetWidth - w) / 2, (host.offsetHeight - h) / 2, w, h);
+    ctx.clip();
+  }
+  const alpha = ctx.globalAlpha;
+  svg.querySelectorAll('path').forEach((el) => {
+    if (el.closest('defs, clipPath, mask')) return;
+    let opacity = alpha;
+    for (let up: Element | null = el; up && up !== svg; up = up.parentElement) {
+      if ((up as SVGElement).style.display === 'none') return;
+      opacity *= parseFloat(up.getAttribute('opacity') ?? '1');
+    }
+    const d = el.getAttribute('d');
+    const matrix = el.getCTM();
+    if (!d || !matrix || opacity <= 0.01) return;
+    let cached = pathCache.get(el);
+    if (cached?.d !== d) pathCache.set(el, (cached = { d, path: new Path2D(d) }));
+    ctx.save();
+    ctx.transform(matrix.a, matrix.b, matrix.c, matrix.d, matrix.e, matrix.f);
+    const fill = el.getAttribute('fill');
+    const fillOpacity = parseFloat(el.getAttribute('fill-opacity') ?? '1');
+    if (fill && fill !== 'none' && fillOpacity > 0) {
+      ctx.globalAlpha = opacity * fillOpacity;
+      ctx.fillStyle = fill;
+      ctx.fill(cached.path, el.getAttribute('fill-rule') === 'evenodd' ? 'evenodd' : 'nonzero');
+    }
+    const stroke = el.getAttribute('stroke');
+    if (stroke && stroke !== 'none') {
+      ctx.globalAlpha = opacity * parseFloat(el.getAttribute('stroke-opacity') ?? '1');
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = parseFloat(el.getAttribute('stroke-width') ?? '1');
+      ctx.lineCap = (el.getAttribute('stroke-linecap') ?? 'butt') as CanvasLineCap;
+      ctx.lineJoin = (el.getAttribute('stroke-linejoin') ?? 'miter') as CanvasLineJoin;
+      ctx.stroke(cached.path);
+    }
+    ctx.restore();
+  });
 };
 
 type SceneEntry = {
-  node: HTMLCanvasElement | HTMLImageElement | HTMLElement;
+  node: HTMLElement;
+  /** The canvas tile it sits in, if any: one rect per tile rules out everything inside it */
+  tile: HTMLElement | null;
   clips: ClipCandidate[];
   behind: boolean;
   box?: BoxStyle;
+  /** Part of a live HTML tile (LIVE_DOM) */
+  dom: boolean;
+  /** Has text of its own to draw */
+  text: boolean;
+  /** Holds a Lottie SVG */
+  vector: boolean;
 };
 
 // Everything the capture needs that only changes when the DOM does. Every glass
@@ -897,8 +1074,8 @@ const rebuildScene = () => {
   const behind: SceneEntry[] = [];
   const front: SceneEntry[] = [];
   const nodes: HTMLElement[] = [];
-  document.querySelectorAll('canvas, img').forEach((node) => {
-    if (!(node instanceof HTMLCanvasElement || node instanceof HTMLImageElement)) return;
+  document.querySelectorAll(`canvas, img, video, ${LIVE_VECTOR}`).forEach((node) => {
+    if (!(node instanceof HTMLElement)) return;
     if (node instanceof HTMLCanvasElement && node.dataset.liquidGlassSurface != null) return;
     if (node instanceof HTMLImageElement && node.getAttribute('aria-hidden') === 'true') return;
     if (node.closest('[class*="originHeroCard"]')) return;
@@ -913,12 +1090,29 @@ const rebuildScene = () => {
       if (box) boxes.set(el, box);
     });
   });
-  nodes.push(...boxes.keys());
+  const texts = new Set<HTMLElement>();
+  document.querySelectorAll<HTMLElement>(LIVE_DOM).forEach((host) => {
+    [host, ...host.querySelectorAll<HTMLElement>('*')].forEach((el) => {
+      const box = boxStyleOf(el);
+      if (box) boxes.set(el, box);
+      if (hasOwnText(el)) texts.add(el);
+    });
+  });
+  nodes.push(...new Set([...boxes.keys(), ...texts]));
   // Backgrounds and pictures interleave, so paint them in document order.
   nodes.sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
   nodes.forEach((node) => {
     const isBehind = paintsBehind(node);
-    (isBehind ? behind : front).push({ node, clips: clipCandidates(node), behind: isBehind, box: boxes.get(node) });
+    (isBehind ? behind : front).push({
+      node,
+      tile: node.closest<HTMLElement>('[data-focus]'),
+      clips: clipCandidates(node),
+      behind: isBehind,
+      box: boxes.get(node),
+      dom: node.closest(LIVE_DOM) != null,
+      text: texts.has(node),
+      vector: node.matches(LIVE_VECTOR)
+    });
   });
   scene.entries = behind.concat(front);
 
@@ -983,6 +1177,20 @@ type Backdrop = {
   hello: string;
 };
 
+// Tiles move every frame while the canvas pans, but only a few are ever near the
+// glass. Content can spill past its tile (hover lift, drag curve, parallax), so a
+// tile counts as near within TILE_SPILL of its own size. A tile that is opening or
+// closing can have content anywhere, so it is never ruled out.
+const TILE_SPILL = 0.5;
+const tileNear = (tile: HTMLElement, left: number, top: number, right: number, bottom: number) => {
+  if (tile.dataset.focus !== 'idle') return true;
+  if (tile.dataset.offscreen !== undefined) return false;
+  const rect = tile.getBoundingClientRect();
+  const spillX = rect.width * TILE_SPILL;
+  const spillY = rect.height * TILE_SPILL;
+  return intersects(rect, left - spillX, top - spillY, right + spillX, bottom + spillY);
+};
+
 // The cheap half of a capture: what overlaps the pill, in paint order, plus a
 // fingerprint of everything that affects the picture. No pixels are touched.
 const collectBackdrop = (
@@ -1000,16 +1208,23 @@ const collectBackdrop = (
   // Paint order: the page's own z-index (Cover Flow stacks its covers that
   // way), document order otherwise.
   const items: VisibleItem[] = [];
+  const near = new Map<HTMLElement, boolean>();
   scene.entries.forEach((entry, order) => {
-    const { node } = entry;
+    const { node, tile } = entry;
+    if (tile) {
+      let isNear = near.get(tile);
+      if (isNear === undefined) near.set(tile, (isNear = tileNear(tile, left, top, right, bottom)));
+      if (!isNear) return;
+    }
     if (!node.isConnected || root.contains(node)) return;
     const rect = node.getBoundingClientRect();
     if (rect.width < 2 || rect.height < 2 || !intersects(rect, left, top, right, bottom)) return;
     if (node instanceof HTMLImageElement && !(node.complete && node.naturalWidth > 0 && readableImage(node))) return;
+    if (node instanceof HTMLVideoElement && !(node.readyState >= 2 && node.videoWidth > 0 && readableImage(node))) return;
     const chain = inspectChain(node);
     if (chain.opacity <= 0.01) return;
     // A background on a strongly turned 3D face would need its projected shape; skip it.
-    if (entry.box && chain.warp) return;
+    if (entry.box && chain.warp && !entry.dom) return;
     let quad: DOMRect[] | null = null;
     if (node instanceof HTMLImageElement && chain.warp) {
       const probes = probesFor(node);
@@ -1020,6 +1235,7 @@ const collectBackdrop = (
   });
   items.sort((a, b) => Number(b.entry.behind) - Number(a.entry.behind) || a.chain.z - b.chain.z || a.order - b.order);
 
+  const liveFps = upload.slow ? LIVE_FPS_SLOW : LIVE_FPS;
   let live = false;
   const parts: (string | number)[] = [scene.bg, q(left), q(top), q(width), q(height)];
   for (const { entry, rect, chain, order, quad } of items) {
@@ -1036,6 +1252,9 @@ const collectBackdrop = (
       chain.z
     );
     if (node instanceof HTMLImageElement) parts.push(node.currentSrc || node.src);
+    if (node instanceof HTMLVideoElement) parts.push(Math.floor(node.currentTime * liveFps));
+    if (entry.vector) parts.push(Math.floor((performance.now() / 1000) * liveFps));
+    if (entry.text) parts.push(node.textContent ?? '');
     if (quad) for (const corner of quad) parts.push(q(corner.left), q(corner.top));
   }
   return {
@@ -1057,16 +1276,17 @@ const paintBackdrop = (ctx: CanvasRenderingContext2D, backdrop: Backdrop, scaleX
   ctx.fillRect(left, top, width, height);
 
   const canFilter = 'filter' in ctx;
-  backdrop.items.forEach(({ entry: { node, clips, box }, rect, chain, quad }) => {
+  backdrop.items.forEach(({ entry: { node, clips, box, dom, text, vector }, rect, chain, quad }) => {
     ctx.save();
     ctx.globalAlpha = Math.max(0, Math.min(1, chain.opacity));
     if (canFilter && Math.abs(chain.brightness - 1) > 0.01) ctx.filter = `brightness(${chain.brightness})`;
-    applyClips(ctx, clips, rect, chain.warp);
+    applyClips(ctx, clips, rect, chain.warp, dom);
     if (box) {
-      const flat = flatBox(node);
+      const flat = dom ? drawnBox(node, rect, chain.warp) : flatBox(node);
       const fit = node.offsetWidth > 0 ? flat.w / node.offsetWidth : 1;
       ctx.beginPath();
-      ctx.roundRect(flat.x, flat.y, flat.w, flat.h, Math.max(0, Math.min(box.radius * fit, flat.w / 2, flat.h / 2)));
+      const radii = box.radii.map((radius) => Math.max(0, Math.min(radius * fit, flat.w / 2, flat.h / 2)));
+      ctx.roundRect(flat.x, flat.y, flat.w, flat.h, radii);
       if (box.color) {
         ctx.fillStyle = box.color;
         ctx.fill();
@@ -1077,6 +1297,18 @@ const paintBackdrop = (ctx: CanvasRenderingContext2D, backdrop: Backdrop, scaleX
         ctx.fillStyle = gradient;
         ctx.fill();
       }
+      if (text) drawText(ctx, node, flat);
+    } else if (text) {
+      drawText(ctx, node, drawnBox(node, rect, chain.warp));
+    } else if (vector) {
+      drawVector(ctx, node, flatBox(node));
+    } else if (node instanceof HTMLVideoElement) {
+      // object-fit: contain, the default for video
+      const flat = flatBox(node);
+      const fit = Math.min(flat.w / node.videoWidth, flat.h / node.videoHeight);
+      const w = node.videoWidth * fit;
+      const h = node.videoHeight * fit;
+      ctx.drawImage(node, flat.x + (flat.w - w) / 2, flat.y + (flat.h - h) / 2, w, h);
     } else if (node instanceof HTMLCanvasElement) {
       ctx.drawImage(node, rect.left, rect.top, rect.width, rect.height);
     } else if (node instanceof HTMLImageElement && quad) {
@@ -1202,6 +1434,8 @@ const LiquidGlass = (props: LiquidGlassProps) => {
     let smallFrames = 0;
     let lastEaseAt = 0;
     // What was last captured, uploaded and blurred, so unchanged frames skip the work.
+    let lastContent = '';
+    let lastMoveAt = 0;
     let lastSignature = '';
     let lastLiveAt = 0;
     let lastCaptureAt = 0;
@@ -1286,13 +1520,6 @@ const LiquidGlass = (props: LiquidGlassProps) => {
       // It stays half-res while something drives the frost (a menu closing), and
       // only goes back to full resolution once the glass is at rest.
       const frostDriven = root.style.getPropertyValue('--glass-frost') !== '';
-      const captureScale = frostedRef.current || frostDriven || frostAmount > 0.5 ? 0.5 : 1;
-      const capW = Math.max(1, Math.round(bufW * captureScale));
-      const capH = Math.max(1, Math.round(bufH * captureScale));
-      if (capture.width !== capW || capture.height !== capH) {
-        capture.width = capW;
-        capture.height = capH;
-      }
       // Capture the whole allocated area, not just the glass: while the glass
       // grows inside it, the capture stays valid and isn't repainted every frame.
       const padCssX = padX / scaleX;
@@ -1303,14 +1530,23 @@ const LiquidGlass = (props: LiquidGlassProps) => {
         right: boxLeft + cssW + padCssX,
         bottom: boxTop + cssH + padCssY
       });
+      const now = performance.now();
+      const content = `${backdrop.signature}|${backdrop.hello}`;
+      if (content !== lastContent) {
+        lastContent = content;
+        lastMoveAt = now;
+      }
+      const moving = upload.slow && now - lastMoveAt < SETTLE_MS;
+      const captureScale = frostedRef.current || frostDriven || frostAmount > 0.5 || moving ? 0.5 : 1;
+      const capW = Math.max(1, Math.round(bufW * captureScale));
+      const capH = Math.max(1, Math.round(bufH * captureScale));
       // Under heavy frost, a scrolling marquee or a live canvas can't be told apart
       // from a slightly stale copy, so both refresh on a slower clock. Clear glass
       // tracks the marquee every frame.
       const frostedNow = frostAmount > 0.5;
       const liveNow = backdrop.live || (frostedNow && backdrop.hello !== '');
       const signature = `${capW}x${capH}|${bufW}x${bufH}|${padX},${padY}|${backdrop.signature}|${frostedNow ? (backdrop.hello ? 'hello' : '') : backdrop.hello}`;
-      const now = performance.now();
-      const liveEvery = frostedNow ? LIVE_CANVAS_FROSTED_MS : LIVE_CANVAS_MS;
+      const liveEvery = frostedNow || upload.slow ? LIVE_CANVAS_FROSTED_MS : LIVE_CANVAS_MS;
       // While the glass itself is moving (wobble set by whatever animates it) or
       // held open as a frosted panel, changes behind it (a spinning vinyl, a
       // scrolling marquee) can't be seen in detail, so they refresh on the slow
@@ -1325,12 +1561,21 @@ const LiquidGlass = (props: LiquidGlassProps) => {
         (changed && (!calm || now - lastCaptureAt >= LIVE_CANVAS_FROSTED_MS)) ||
         (liveNow && now - lastLiveAt >= liveEvery);
       if (recapture) {
+        if (capture.width !== capW || capture.height !== capH) {
+          capture.width = capW;
+          capture.height = capH;
+        }
         paintBackdrop(captureCtx, backdrop, scaleX * captureScale, scaleY * captureScale);
         // Resizing the canvas resets GL state, including this flip.
         gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+        // The capture is opaque, so this changes no pixels; it lets the browser copy
+        // them as they are instead of dividing the alpha back out first.
+        gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+        const uploadStart = performance.now();
         bindLinear(0, backdropTex);
         try {
           gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, capture);
+          if (captureScale === 1) timeUpload(performance.now() - uploadStart);
         } catch {
           capture = document.createElement('canvas');
           captureCtx = capture.getContext('2d', { willReadFrequently: false });
@@ -1445,10 +1690,23 @@ const LiquidGlass = (props: LiquidGlassProps) => {
       }
     };
 
-    const frame = () => {
+    // When the page can't hold its frame rate, the glass refreshes every other frame
+    // and leaves the time to whatever is moving. Anything that animates the glass
+    // itself asks for its own renders (LIQUID_GLASS_SYNC), so those stay in step.
+    let lastFrameAt = 0;
+    let frameMs = 1000 / 60;
+    let strainedUntil = 0;
+    let skipped = false;
+    const frame = (now: number) => {
       if (!running) return;
       raf = requestAnimationFrame(frame);
-      render();
+      const gap = now - lastFrameAt;
+      lastFrameAt = now;
+      // A long gap is a background tab or a one-off stall, not a slow page.
+      if (gap > 0 && gap < STALL_MS) frameMs += (gap - frameMs) * 0.1;
+      if (frameMs > STRAINED_FRAME_MS) strainedUntil = now + STRAINED_HOLD_MS;
+      skipped = now < strainedUntil && !skipped;
+      if (!skipped) render();
     };
 
     retainScene();

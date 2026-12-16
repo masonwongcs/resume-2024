@@ -6,6 +6,9 @@ import React, { useCallback, useEffect, useState } from 'react';
 
 import { type MotionValue, motion, useInView, useReducedMotion, useTransform } from 'motion/react';
 
+import { useGridImage } from '@/hooks/useGridImage';
+import { markImageLoaded } from '@/hooks/useImageLoad';
+
 import { loopClockSeconds } from './loopClock';
 import { SyncedFlipclock } from './TileFlipclock';
 import { SyncedLoopLottie } from './TileLottie';
@@ -22,6 +25,7 @@ const EMERGE_DURATION = 0.9;
 
 const TileLayer: React.FC<{
   layer: WorkTileLayer;
+  pixels: number;
   parallaxX: MotionValue<number>;
   parallaxY: MotionValue<number>;
   still: boolean;
@@ -29,20 +33,23 @@ const TileLayer: React.FC<{
   /** Play the emerge intro now; null = no intro (show in place) */
   emergeIndex: number | null;
   emergeIn: boolean;
-}> = ({ layer, parallaxX, parallaxY, still, alt, emergeIndex, emergeIn }) => {
+}> = ({ layer, pixels, parallaxX, parallaxY, still, alt, emergeIndex, emergeIn }) => {
   const x = useTransform(parallaxX, (v) => (still ? 0 : v * layer.depth * LAYER_PARALLAX_GAIN));
   const y = useTransform(parallaxY, (v) => (still ? 0 : v * layer.depth * LAYER_PARALLAX_GAIN));
+
+  const src = useGridImage(layer.src, pixels);
 
   const img = (
     <motion.img
       className={styles.infiniteCanvasItemLayer}
-      src={layer.src}
+      src={src}
       alt={alt}
       data-lift={layer.lift}
       data-lift-origin={layer.liftOrigin ? `${layer.liftOrigin.x} ${layer.liftOrigin.y}` : undefined}
       style={{ x, y }}
       decoding="async"
       loading="eager"
+      onLoad={() => markImageLoaded(src)}
       draggable={false}
     />
   );
@@ -81,13 +88,15 @@ const TileLayer: React.FC<{
  */
 export const TileLayers: React.FC<{
   layers: WorkTileLayer[];
+  /** Physical pixels the tile's art covers across (see gridImage) */
+  pixels: number;
   parallaxX: MotionValue<number>;
   parallaxY: MotionValue<number>;
   /** Touch UI has no hover — keep layers still */
   still: boolean;
   visible: boolean;
   workName: string;
-}> = ({ layers, parallaxX, parallaxY, still, visible, workName }) => {
+}> = ({ layers, pixels, parallaxX, parallaxY, still, visible, workName }) => {
   const ref = React.useRef<HTMLDivElement>(null);
   // Plays once per mount: the canvas unmounts off-screen tiles, so it replays
   // each time the tile scrolls back into view
@@ -102,6 +111,7 @@ export const TileLayers: React.FC<{
         <TileLayer
           key={layer.src}
           layer={layer}
+          pixels={pixels}
           parallaxX={parallaxX}
           parallaxY={parallaxY}
           still={still}
@@ -140,8 +150,34 @@ const SyncedLoopVideo: React.FC<{
     el.currentTime = loopClockSeconds() % el.duration;
   }, []);
 
+  // Off-screen copies stop decoding: each alpha video is two decode streams, and the
+  // canvas keeps a ring of tiles mounted outside the viewport. Back on screen, the copy
+  // re-seeks to the shared clock so it stays in step with the others.
+  const videoRef = React.useRef<HTMLVideoElement>(null);
+  useEffect(() => {
+    const el = videoRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry) return;
+        if (entry.isIntersecting) {
+          if (!el.paused) return;
+          sync(el);
+          void el.play().catch(() => {});
+        } else {
+          // Also cancels a pending autoplay on a copy that mounts off screen
+          el.pause();
+        }
+      },
+      { rootMargin: '120px' }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [sync]);
+
   return (
     <motion.video
+      ref={videoRef}
       className={className}
       style={{
         ...style,

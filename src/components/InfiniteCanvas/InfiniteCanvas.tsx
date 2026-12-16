@@ -253,6 +253,9 @@ const InfiniteCanvas: React.FC<InfiniteCanvasProps> = ({
     discoModeRef
   });
 
+  // Half steps: only picks which size of tile image to load
+  const imageZoom = Math.max(1, Math.ceil(camera.zoom * 2 - 0.1) / 2);
+
   const visibleItems = useVisibleGridItems({
     outerContainerRef,
     itemsRef,
@@ -804,6 +807,7 @@ const InfiniteCanvas: React.FC<InfiniteCanvasProps> = ({
                 y={position.y}
                 width={cellWidth}
                 height={cellHeight}
+                zoom={imageZoom}
                 intro={intro.isIntroPlaying || intro.isClusterHold ? introConfig : undefined}
                 shouldSpread={intro.shouldSpread}
                 stackEntered={!introConfig || intro.shouldSpread || intro.stackEnteredIds.has(item.id)}

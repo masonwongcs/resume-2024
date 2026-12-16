@@ -100,6 +100,8 @@ const Blob = () => {
   const discoMode = isDiscoModeActive(searchQuery, discoEnabled);
   const discoModeRef = useRef(discoMode);
   const reduceMotionRef = useRef(false);
+  /** Restarts the full-rate loop from its idle tick when the pointer moves */
+  const wakeRef = useRef<() => void>(() => {});
 
   discoModeRef.current = discoMode;
 
@@ -179,6 +181,7 @@ const Blob = () => {
   useEffect(() => {
     const handleMouseMove = (event: MouseEvent) => {
       mousePosRef.current = { x: event.clientX, y: event.clientY };
+      wakeRef.current();
     };
     const handleTouchMove = (event: TouchEvent) => {
       if (event.touches.length > 0) {
@@ -275,6 +278,18 @@ const Blob = () => {
     }
 
     let lastTime = performance.now();
+    let idleTimer: number | null = null;
+
+    // Once the blobs have caught up with the pointer, only the slow colour drift is
+    // left: redraw that a few times a second instead of every frame (it sits under a
+    // 100px blur at 15% opacity, so the lower rate can't be seen).
+    const IDLE_FRAME_MS = 120;
+    wakeRef.current = () => {
+      if (idleTimer === null) return;
+      window.clearTimeout(idleTimer);
+      idleTimer = null;
+      animationRef.current = requestAnimationFrame(updateBlobs);
+    };
 
     const updateBlobs = () => {
       const currentTime = performance.now();
@@ -342,12 +357,25 @@ const Blob = () => {
 
       drawBlobs.current();
 
+      const settled =
+        !disco &&
+        !isMobileRef.current &&
+        blobPositionsRef.current.every((p) => Math.abs(p.x - mousePos.x) < 0.5 && Math.abs(p.y - mousePos.y) < 0.5);
+      if (settled) {
+        idleTimer = window.setTimeout(() => {
+          idleTimer = null;
+          animationRef.current = requestAnimationFrame(updateBlobs);
+        }, IDLE_FRAME_MS);
+        return;
+      }
       animationRef.current = requestAnimationFrame(updateBlobs);
     };
 
     animationRef.current = requestAnimationFrame(updateBlobs);
 
     return () => {
+      wakeRef.current = () => {};
+      if (idleTimer !== null) window.clearTimeout(idleTimer);
       if (animationRef.current) {
         cancelAnimationFrame(animationRef.current);
       }

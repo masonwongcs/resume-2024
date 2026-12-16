@@ -14,7 +14,10 @@ import {
   type SpringOptions
 } from 'motion/react';
 
-import { isImageCached, markImageLoaded, useImageLoad } from '@/hooks/useImageLoad';
+import { isImageCached, markImageLoaded, preloadImage, useImageLoad } from '@/hooks/useImageLoad';
+
+import { useGridImage } from '@/hooks/useGridImage';
+import { FULL_SIZE, tilePixels } from '@/lib/gridImage';
 
 import { TileLayers, TileVideo } from './TileLayers';
 import { corsModeFor } from '@/lib/corsImage';
@@ -54,6 +57,8 @@ interface InfiniteCanvasItemProps {
   y: number;
   width: number;
   height: number;
+  /** Canvas zoom the tile art should be sharp at (coarse steps, so tiles don't re-render with every zoom frame) */
+  zoom?: number;
   intro?: InfiniteCanvasItemIntro;
   /** When false, intro items stay clustered until the spread is triggered */
   shouldSpread?: boolean;
@@ -220,6 +225,8 @@ const SCALE_ON_PROXIMITY = 1.1;
 const PROXIMITY_RADIUS_FACTOR = 2.1;
 const MAGNET_STRENGTH = 10;
 const IMAGE_PARALLAX = 4;
+/** Hover this long before the full-size image loads, so sweeping across tiles doesn't */
+const HOVER_LOAD_MS = 120;
 const CARD_SHADOW_SRC = '/images/shadow.webp';
 const SHADOW_REST_Y = 0;
 const SHADOW_REST_OPACITY = 0;
@@ -305,6 +312,7 @@ const InfiniteCanvasItemComponent: React.FC<InfiniteCanvasItemProps> = ({
   y,
   width,
   height,
+  zoom = 1,
   intro,
   shouldSpread = true,
   stackEntered = true,
@@ -336,7 +344,12 @@ const InfiniteCanvasItemComponent: React.FC<InfiniteCanvasItemProps> = ({
 }) => {
   const hasCustomContent = customContent != null || customContentHostRef != null;
   // Gate opacity on the same URL we paint — thumbnails are what the grid shows
-  const imageSrc = work.thumbnail || work.image;
+  const fullImageSrc = work.thumbnail || work.image;
+  // A small copy at rest; a sharper one when zoomed in, the original when opened
+  const imagePixels = focusMode === 'focused' ? FULL_SIZE : tilePixels(width * (work.tileFit ?? 1), zoom);
+  const imageSrc = useGridImage(fullImageSrc, imagePixels);
+  const heroSrc = work.focusThumbnail || fullImageSrc;
+  const hoverLoadRef = useRef<number | undefined>(undefined);
   const imageLoaded = useImageLoad(imageSrc);
   // Custom faces are ready immediately (optional poster is decorative only)
   const isLoaded = hasCustomContent || imageLoaded;
@@ -733,13 +746,18 @@ const InfiniteCanvasItemComponent: React.FC<InfiniteCanvasItemProps> = ({
     isPointerOverRef.current = true;
     setHot(true);
     fireFlash();
+    // Likely to be opened next: have the full-size image ready
+    window.clearTimeout(hoverLoadRef.current);
+    hoverLoadRef.current = window.setTimeout(() => void preloadImage(heroSrc), HOVER_LOAD_MS);
     magnetX.set(0);
     magnetY.set(0);
     shineOpacity.set(1);
     zIndex.set(baseZIndexRef.current + 50);
-  }, [shineOpacity, isFocusing, zIndex, magnetX, magnetY, setHot, fireFlash]);
+  }, [shineOpacity, isFocusing, zIndex, magnetX, magnetY, setHot, fireFlash, heroSrc]);
+  useEffect(() => () => window.clearTimeout(hoverLoadRef.current), []);
 
   const handleMouseLeave = useCallback(() => {
+    window.clearTimeout(hoverLoadRef.current);
     isPointerOverRef.current = false;
     if (!proximityEngagedRef.current) setHot(false);
     rotateX.set(0);
@@ -1028,6 +1046,7 @@ const InfiniteCanvasItemComponent: React.FC<InfiniteCanvasItemProps> = ({
           transformStyle: isTouchUi && !hasCustomContent ? undefined : 'preserve-3d',
           width: '100%',
           height: '100%',
+          ['--tile-fit' as string]: work.tileFit,
           ['--card-border-radius' as string]: `${cardBorderRadius}px`,
           ['--card-border-gradiet-angle' as string]: borderGradientAngle,
           ['--card-border-glow' as string]: borderGlow
@@ -1056,6 +1075,7 @@ const InfiniteCanvasItemComponent: React.FC<InfiniteCanvasItemProps> = ({
         ) : work.layers?.length ? (
           <TileLayers
             layers={work.layers}
+            pixels={imagePixels}
             parallaxX={imageX}
             parallaxY={imageY}
             still={isTouchUi}
