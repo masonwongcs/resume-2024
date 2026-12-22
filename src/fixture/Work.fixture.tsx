@@ -357,6 +357,17 @@ const WORK_HISTORY = [
       'A personal safety alarm for iPhone. When it fires, Pulse asks if you are okay. Miss the check-in and your Safety Circle of trusted contacts gets a private push. No location tracking. Not an emergency service. Free on the App Store.'
   },
   {
+    name: 'Daydoodle',
+    url: '/application/daydoodle',
+    linkLabel: 'See Daydoodle',
+    image: '/images/work/daydoodle.jpg',
+    thumbnail: '/images/work/daydoodle_cutout.webp',
+    shareImage: '/images/work/daydoodle_cutout.png',
+    tile: 'cutout' as const,
+    description:
+      'A photo diary for iPhone that keeps your days on one long pen line. Add a photo and it becomes a small doodle, standing on the day it happened. Turn the line into a calendar, a poster, or a film where the whole year draws itself. Coming soon to the App Store.'
+  },
+  {
     name: 'snell-glass',
     url: '/snell-glass',
     linkLabel: 'Try the live demo',
