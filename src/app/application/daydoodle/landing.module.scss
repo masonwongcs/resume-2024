@@ -1,0 +1,209 @@
+.page {
+  position: relative;
+  z-index: 9999;
+  min-height: 100svh;
+  overflow-x: clip;
+  background: #f4f4f2;
+  color: #211f1f;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, Helvetica, sans-serif;
+  font-size: 1.125rem;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-gaegu), cursive;
+    font-weight: 700;
+    line-height: 1.08;
+    text-wrap: balance;
+  }
+
+  h1 {
+    font-size: clamp(3rem, 9vw, 6.25rem);
+    letter-spacing: -0.02em;
+  }
+
+  h2 {
+    font-size: clamp(2.25rem, 5.5vw, 3.75rem);
+  }
+
+  h3 {
+    font-size: 1.75rem;
+    margin-bottom: 0.4rem;
+  }
+
+  p {
+    max-width: 34rem;
+    text-wrap: pretty;
+  }
+}
+
+.wrap {
+  width: 100%;
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 0 24px;
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-top: 24px;
+  font-size: 1rem;
+
+  img {
+    display: block;
+    width: 56px;
+    height: 56px;
+    border-radius: 13px;
+  }
+
+  a,
+  .soon {
+    padding: 10px 0;
+  }
+}
+
+.hero {
+  padding-top: clamp(48px, 10vh, 112px);
+
+  .intro {
+    display: grid;
+    gap: 24px;
+  }
+
+  h1 {
+    max-width: 11ch;
+  }
+}
+
+.soon {
+  font-family: var(--font-gaegu), cursive;
+  font-weight: 700;
+  font-size: 1.375rem;
+}
+
+.drawing {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+
+  text {
+    font-family: var(--font-gaegu), cursive;
+    font-weight: 700;
+    font-size: 19px;
+    fill: #6b6867;
+  }
+}
+
+.doodle {
+  transform-box: fill-box;
+  transform-origin: 50% 80%;
+  transition:
+    opacity 0.35s ease-out,
+    transform 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+
+  &[data-waiting] {
+    opacity: 0;
+    transform: translateY(8px) scale(0.92);
+  }
+}
+
+// Only while a script is moving it; otherwise the drawing is simply finished
+.pen {
+  visibility: hidden;
+
+  [data-ready] > & {
+    visibility: visible;
+  }
+}
+
+.strip {
+  margin: clamp(40px, 8vh, 88px) auto 0;
+  max-width: 1400px;
+}
+
+.wide {
+  @media (max-width: 719px) {
+    display: none;
+  }
+}
+
+.narrow {
+  @media (min-width: 720px) {
+    display: none;
+  }
+}
+
+.section {
+  padding-top: clamp(96px, 16vh, 176px);
+
+  > h2 + p {
+    margin-top: 20px;
+  }
+}
+
+.year {
+  margin-top: 48px;
+}
+
+.screens {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 20px;
+  margin-top: 48px;
+
+  img {
+    display: block;
+    width: 100%;
+    height: auto;
+    border: 1px solid rgba(33, 31, 31, 0.12);
+    border-radius: 20px;
+  }
+
+  @media (max-width: 719px) {
+    grid-template-columns: repeat(4, 220px);
+    gap: 12px;
+    margin: 32px -24px 0;
+    padding: 0 24px 12px;
+    overflow-x: auto;
+  }
+}
+
+.notes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 48px 64px;
+
+  @media (max-width: 719px) {
+    grid-template-columns: 1fr;
+  }
+}
+
+.end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px 32px;
+  margin-top: clamp(96px, 16vh, 176px);
+  padding-top: 28px;
+  padding-bottom: 48px;
+  font-size: 1rem;
+
+  nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 28px;
+  }
+
+  a {
+    padding: 10px 0;
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+}

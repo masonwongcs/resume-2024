@@ -33,6 +33,11 @@ export default function sitemap(): MetadataRoute.Sitemap {
       priority: 0.2
     },
     {
+      url: `${BASE_URL}/application/daydoodle`,
+      changeFrequency: 'monthly',
+      priority: 0.6
+    },
+    {
       url: `${BASE_URL}/application/daydoodle/support`,
       changeFrequency: 'yearly',
       priority: 0.4
