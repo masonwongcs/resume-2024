@@ -31,6 +31,16 @@ export default function sitemap(): MetadataRoute.Sitemap {
       url: `${BASE_URL}/application/menu-ball/privacy-policy`,
       changeFrequency: 'yearly',
       priority: 0.2
+    },
+    {
+      url: `${BASE_URL}/application/daydoodle/support`,
+      changeFrequency: 'yearly',
+      priority: 0.4
+    },
+    {
+      url: `${BASE_URL}/application/daydoodle/privacy-policy`,
+      changeFrequency: 'yearly',
+      priority: 0.2
     }
   ];
 }
