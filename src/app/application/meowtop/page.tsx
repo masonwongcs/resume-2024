@@ -6,6 +6,7 @@ import { Gaegu } from 'next/font/google';
 
 import { BASE_URL } from '@/lib/site';
 
+import { Demo } from './Demo';
 import { Desk } from './Desk';
 import { BedButton, CallButton, LiveCat, StillCat } from './LiveCat';
 import { Maker } from './Maker';
@@ -69,6 +70,11 @@ export default function Page() {
         <h2 data-rise>It plays on your windows</h2>
         <Moves />
         <Desk />
+      </section>
+
+      <section id="demo" data-ledge="wide" className={styles.field}>
+        <h2 data-rise>A day in 28 seconds</h2>
+        <Demo />
       </section>
 
       <section id="yours" data-ledge="wide" className={styles.field}>

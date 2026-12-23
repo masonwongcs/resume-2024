@@ -346,6 +346,16 @@
   height: calc(var(--walk) + clamp(190px, 15vw, 250px));
 }
 
+.film {
+  display: block;
+  width: 100%;
+  max-width: 1180px;
+  height: auto;
+  border-radius: 20px;
+  border: 3px solid var(--line);
+  background: var(--wall);
+}
+
 .window {
   position: absolute;
   overflow: hidden;
