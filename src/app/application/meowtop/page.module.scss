@@ -1,0 +1,553 @@
+// One warm white, one dark brown, and teal only on the button to press: the cat brings the colour. All text is Gaegu, a
+// handwritten face: it is small and light for its size, so everything is set bold and large.
+.page {
+  // Pixels per centimetre of cat, the same sum as scale() in LiveCat.tsx
+  --cm: clamp(3.4px, 0.52vw, 8px);
+  // The strip kept free above every edge the cat walks on
+  --walk: calc(var(--cm) * 40);
+  --side: clamp(20px, 2.8vw, 48px);
+  --ink: #2e2723;
+  --teal: #246463;
+  --wall: #fffcf6;
+  // The floor line the cat walks on, and the edge of a window
+  --line: #e4dccf;
+
+  position: relative;
+  z-index: 9999;
+  text-align: center;
+  overflow-x: clip;
+  background: var(--wall);
+  color: var(--ink);
+  font-size: clamp(1.3125rem, 1.2rem + 0.4vw, 1.625rem);
+  font-weight: 700;
+  line-height: 1.3;
+  // Gaegu is spaced for Korean; English needs its letters and words closer together
+  letter-spacing: -0.025em;
+  word-spacing: -0.1em;
+  -webkit-font-smoothing: antialiased;
+
+  h1,
+  h2 {
+    font-weight: 700;
+    letter-spacing: -0.055em;
+    word-spacing: -0.14em;
+    line-height: 0.88;
+    text-wrap: balance;
+  }
+
+  h2 {
+    font-size: clamp(2.75rem, 6.4vw, 6.5rem);
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  a {
+    color: inherit;
+  }
+
+  button {
+    font: inherit;
+    letter-spacing: inherit;
+    color: inherit;
+    cursor: pointer;
+  }
+
+  button:disabled {
+    cursor: default;
+  }
+
+  :focus-visible {
+    outline: 3px solid currentColor;
+    outline-offset: 3px;
+  }
+}
+
+.field {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(24px, 2.8vw, 44px);
+  padding: clamp(64px, 8vw, 128px) var(--side) calc(var(--walk) + 8px);
+
+  // The floor line this section starts with. The cat walks along it.
+  &[data-ledge]::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 auto;
+    height: 4px;
+    background: var(--line);
+  }
+}
+
+.button {
+  display: inline-block;
+  min-height: 52px;
+  padding: 12px 26px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--teal);
+  font-weight: 700;
+  text-decoration: none;
+  transition:
+    transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.2s;
+
+  &,
+  .page & {
+    color: #fff;
+  }
+
+  &:hover:not(:disabled) {
+    background: #194c4b;
+  }
+
+  &:active:not(:disabled) {
+    transform: scale(0.96);
+  }
+
+  &:disabled {
+    background: #8a9b99;
+  }
+}
+
+/* ---------- hello ---------- */
+.hero {
+  z-index: 1;
+  // Leaves the floor line on the first screen
+  min-height: calc(100svh - 56px);
+  padding-top: 0;
+
+  h1 {
+    margin-top: auto;
+    font-size: clamp(3.25rem, min(9.6vw, 17svh), 12rem);
+
+    @media (max-width: 899px) {
+      font-size: 18vw;
+    }
+
+    > span {
+      display: inline-block;
+      overflow: hidden;
+      // Room for the letters that hang below the line
+      padding: 0 0.04em 0.14em;
+      margin-bottom: -0.14em;
+
+      @media (max-width: 899px) {
+        display: block;
+      }
+    }
+
+    > span > span {
+      display: block;
+      animation: rise 0.9s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+    }
+
+    > span + span > span {
+      animation-delay: 0.11s;
+    }
+  }
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  width: 100%;
+  padding: 20px 0 0;
+  font-size: 1.3125rem;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-decoration: none;
+
+  img {
+    display: block;
+    border-radius: 11px;
+  }
+}
+
+.bed {
+  min-height: 44px;
+  padding: 8px 0;
+  border: 0;
+  background: none;
+
+  &:hover:not(:disabled) {
+    text-decoration: underline;
+    text-underline-offset: 0.25em;
+  }
+}
+
+.page .pitch {
+  font-size: 1.25em;
+  text-wrap: balance;
+  animation: appear 0.8s 0.25s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.act {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 12px 24px;
+  margin-bottom: auto;
+  animation: appear 0.8s 0.35s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+@keyframes rise {
+  from {
+    transform: translateY(105%);
+  }
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+}
+
+// A picture of the cat, standing exactly where the live one starts, until that is ready
+.still {
+  --at: 50%;
+
+  position: absolute;
+  left: calc(var(--at) - var(--cm) * 33.3);
+  bottom: calc(var(--cm) * -4.3);
+  width: calc(var(--cm) * 49.9);
+  height: auto;
+  pointer-events: none;
+}
+
+/* ---------- the live cat ---------- */
+.live {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  overflow: clip;
+  pointer-events: none;
+
+  canvas {
+    position: absolute;
+    left: 0;
+    top: 0;
+    opacity: 0;
+    transition: opacity 0.4s;
+  }
+
+  &[data-status='ready'] canvas {
+    opacity: 1;
+  }
+
+  :global(.heart) {
+    position: absolute;
+    color: #e2496b;
+    animation: heart 1.5s ease-out forwards;
+  }
+
+  :global(.ask) {
+    animation-duration: 2.2s;
+  }
+
+  :global(.mark) {
+    position: absolute;
+    transition: opacity 5s linear 9s;
+  }
+
+  :global(.mark.go) {
+    opacity: 0;
+  }
+}
+
+@keyframes heart {
+  to {
+    transform: translateY(-46px) scale(1.25);
+    opacity: 0;
+  }
+}
+
+.hit {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border-radius: 40%;
+  cursor: grab;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+
+  [data-status='ready'] > & {
+    pointer-events: auto;
+  }
+
+  &:global(.held) {
+    cursor: grabbing;
+  }
+}
+
+/* ---------- play ---------- */
+.moves {
+  // Taller here: this is where it rears up to scratch the side of the page
+  --walk: calc(var(--cm) * 40);
+  padding-top: clamp(48px, 4.6vw, 80px);
+  padding-bottom: 28px;
+  scroll-margin-bottom: 48px;
+
+  ul {
+    list-style: none;
+  }
+}
+
+.pills {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+
+  button {
+    min-height: 52px;
+    padding: 0.2em 0.8em 0.28em;
+    border: 0;
+    border-radius: 999px;
+    background: none;
+    font-size: clamp(1.5rem, 2.1vw, 2.125rem);
+    line-height: 1.1;
+    transition:
+      transform 0.25s cubic-bezier(0.22, 1, 0.36, 1),
+      background-color 0.2s;
+
+    &:hover:not(:disabled) {
+      transform: translateY(-3px);
+    }
+
+    &:active:not(:disabled) {
+      transform: scale(0.96);
+    }
+
+    &[aria-pressed='true'],
+    &[aria-pressed='true']:hover {
+      background: var(--teal);
+      color: #fff;
+    }
+  }
+}
+
+.desk {
+  position: relative;
+  width: 100%;
+  max-width: 1180px;
+  height: calc(var(--walk) + clamp(190px, 15vw, 250px));
+}
+
+.window {
+  position: absolute;
+  overflow: hidden;
+  border-radius: 20px;
+  border: 3px solid var(--line);
+  background: #fff;
+}
+
+.bar {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 16px;
+  border: 0;
+  background: none;
+  font-size: 1.1875rem !important;
+  font-weight: 700 !important;
+  cursor: grab !important;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+
+  &:active {
+    cursor: grabbing !important;
+  }
+
+  &:focus-visible {
+    outline-offset: -4px;
+  }
+
+  // The three buttons of a Mac window, drawn as one dot and its two copies
+  i {
+    position: absolute;
+    left: 16px;
+    top: 50%;
+    width: 11px;
+    height: 11px;
+    margin-top: -5.5px;
+    border-radius: 50%;
+    background: var(--line);
+    box-shadow:
+      18px 0 var(--line),
+      36px 0 var(--line);
+  }
+}
+
+.todo {
+  left: 0;
+  bottom: 0;
+  width: 38%;
+
+  ul {
+    padding: 14px 24px 20px;
+    text-align: left;
+  }
+
+  li {
+    display: flex;
+    gap: 12px;
+    padding: 4px 0;
+
+    &::before {
+      content: '';
+      flex: none;
+      width: 20px;
+      height: 20px;
+      margin-top: 0.22em;
+      border: 2px solid var(--ink);
+      border-radius: 50%;
+    }
+
+    &[data-done] {
+      color: var(--ink);
+      text-decoration: line-through;
+
+      &::before {
+        background: var(--ink);
+      }
+    }
+  }
+}
+
+.note {
+  right: 0;
+  bottom: clamp(16px, 3vw, 50px);
+  width: 27%;
+
+  p {
+    padding: 4px 24px 24px;
+    text-align: left;
+  }
+}
+
+@media (max-width: 899px) {
+  // Room for the three buttons
+  .bar {
+    padding-left: 74px;
+    text-align: left;
+  }
+
+  .todo {
+    width: 54%;
+
+    ul {
+      padding: 12px 14px 16px;
+    }
+  }
+
+  .note {
+    width: 40%;
+  }
+}
+
+/* ---------- your cat ---------- */
+.ready {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+  width: 100%;
+  max-width: 1280px;
+
+  button {
+    flex: 1;
+    min-width: 0;
+    padding: 12px 8px 16px;
+    border: 0;
+    border-radius: 32px;
+    background: none;
+    transition: background-color 0.2s;
+
+    &[aria-pressed='true'] {
+      text-decoration: underline 3px var(--teal);
+      text-underline-offset: 0.3em;
+    }
+
+    &:hover:not(:disabled) img {
+      transform: translateY(-6px);
+    }
+  }
+
+  img {
+    display: block;
+    width: 100%;
+    height: auto;
+    margin-bottom: 8px;
+    transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  @media (max-width: 899px) {
+    gap: 8px;
+
+    button {
+      flex: none;
+      width: calc((100% - 16px) / 3);
+      padding: 4px 0 8px;
+      font-size: 1.1875rem;
+    }
+  }
+}
+
+/* ---------- questions ---------- */
+.answers {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: clamp(24px, 4vw, 64px);
+  max-width: 1280px;
+
+  h3 {
+    margin-bottom: 6px;
+    font-size: 1.35em;
+    font-weight: 700;
+    line-height: 1.1;
+  }
+
+  @media (max-width: 899px) {
+    grid-template-columns: 1fr;
+    max-width: 30rem;
+  }
+}
+
+/* ---------- goodbye ---------- */
+.end {
+  padding-bottom: 28px;
+
+  h2 {
+    font-size: clamp(4.5rem, 21vw, 24rem);
+    line-height: 0.84;
+    white-space: nowrap;
+  }
+
+  p {
+    font-size: 1.5em;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page *,
+  .page *::before,
+  .page *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
