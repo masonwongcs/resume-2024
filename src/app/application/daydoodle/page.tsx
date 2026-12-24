@@ -10,8 +10,9 @@ import { WEEK, YEAR } from './doodles';
 
 const title = 'Daydoodle: One Line Diary for iPhone';
 const description =
-  'A photo diary that turns your photos into doodles and keeps your days on one long pen line. Coming soon to iPhone.';
+  'A photo diary that turns your photos into doodles and keeps your days on one long pen line. Free on the App Store.';
 const canonical = `${BASE_URL}/application/daydoodle`;
+const appStore = 'https://apps.apple.com/app/daydoodle-one-line-diary/id6850737271';
 const image = `${BASE_URL}/images/work/daydoodle.jpg`;
 
 export const metadata: Metadata = {
@@ -38,7 +39,9 @@ export default function Page() {
     <main className={styles.page}>
       <header className={cx(styles.wrap, styles.top)}>
         <img src="/images/application/daydoodle/logo.png" alt="Daydoodle" width={56} height={56} />
-        <span className={styles.soon}>Coming soon to iPhone</span>
+        <a className={styles.get} href={appStore}>
+          Get it on the App Store
+        </a>
       </header>
 
       <section className={styles.hero}>
@@ -103,7 +106,9 @@ export default function Page() {
       </section>
 
       <footer className={cx(styles.wrap, styles.end)}>
-        <span className={styles.soon}>Coming soon to iPhone</span>
+        <a className={styles.get} href={appStore}>
+          Get it on the App Store
+        </a>
         <nav aria-label="Daydoodle">
           <a href="/application/daydoodle/support">Support</a>
           <a href="/application/daydoodle/privacy-policy">Privacy policy</a>

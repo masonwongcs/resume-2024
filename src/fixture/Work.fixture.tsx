@@ -365,7 +365,19 @@ const WORK_HISTORY = [
     shareImage: '/images/work/daydoodle_cutout.png',
     tile: 'cutout' as const,
     description:
-      'A photo diary for iPhone that keeps your days on one long pen line. Add a photo and it becomes a small doodle, standing on the day it happened. Turn the line into a calendar, a poster, or a film where the whole year draws itself. Coming soon to the App Store.'
+      'A photo diary for iPhone that keeps your days on one long pen line. Add a photo and it becomes a small doodle, standing on the day it happened. Turn the line into a calendar, a poster, or a film where the whole year draws itself. Free on the App Store.'
+  },
+  {
+    name: 'Meowtop',
+    url: 'https://meowtop.app',
+    linkLabel: 'See Meowtop',
+    image: '/images/work/meowtop.jpg',
+    thumbnail: '/images/work/meowtop_cutout.webp',
+    shareImage: '/images/work/meowtop_cutout.png',
+    tile: 'cutout' as const,
+    tileShadow: 'baked' as const,
+    description:
+      'A lifelike cat for your Mac. It strolls along the bottom of your screen, leaps onto your windows, washes its paws, naps, and looks up to ask for pets. Wave the pointer and it pounces. Built in Swift and Metal, fur included. Coming soon to the Mac App Store.'
   },
   {
     name: 'snell-glass',
