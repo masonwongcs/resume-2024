@@ -1,5 +1,9 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // Meowtop has its own site now. The app and the App Store link to the old support and privacy pages, so keep these.
+  async redirects() {
+    return [{ source: '/application/meowtop/:path*', destination: 'https://meowtop.app/:path*', permanent: true }];
+  },
   // The snell-glass demo is a static Vite build in public/snell-glass (built with base /snell-glass/).
   async rewrites() {
     return [

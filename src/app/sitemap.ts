@@ -33,21 +33,6 @@ export default function sitemap(): MetadataRoute.Sitemap {
       priority: 0.2
     },
     {
-      url: `${BASE_URL}/application/meowtop`,
-      changeFrequency: 'monthly',
-      priority: 0.6
-    },
-    {
-      url: `${BASE_URL}/application/meowtop/support`,
-      changeFrequency: 'yearly',
-      priority: 0.4
-    },
-    {
-      url: `${BASE_URL}/application/meowtop/privacy-policy`,
-      changeFrequency: 'yearly',
-      priority: 0.2
-    },
-    {
       url: `${BASE_URL}/application/daydoodle`,
       changeFrequency: 'monthly',
       priority: 0.6
