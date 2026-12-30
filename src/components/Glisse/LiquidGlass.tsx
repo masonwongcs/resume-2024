@@ -557,11 +557,11 @@ const QUAD_STRIPS = 12;
 
 // Draws the bitmap into a projected quad (tl, tr, bl, br) as thin vertical
 // strips, each an affine map. Close enough to true perspective under the glass.
-const drawQuad = (
+export const drawQuad = (
   ctx: CanvasRenderingContext2D,
   img: HTMLImageElement,
   src: { sx: number; sy: number; sw: number; sh: number },
-  q: DOMRect[]
+  q: Pick<DOMRect, 'left' | 'top'>[]
 ) => {
   const [tl, tr, bl, br] = q.map((r) => ({ x: r.left, y: r.top }));
   const lerp = (a: { x: number; y: number }, b: { x: number; y: number }, t: number) => ({
@@ -1061,14 +1061,44 @@ const scene: {
   host: null,
   hostRadius: NaN,
   dirty: true,
-  builtAt: 0,
+  builtAt: -Infinity,
   observer: null,
   users: 0
 };
 
 const SCENE_TTL_MS = 1000;
+/** Panning mounts tiles in bursts, well off-screen: one rebuild covers a burst */
+const SCENE_MIN_GAP_MS = 120;
+
+type NodeStyle = { box?: BoxStyle | null; clips?: ClipCandidate[]; behind?: boolean };
+/**
+ * Computed-style reads per element, kept between full rebuilds. Panning mounts a few
+ * tiles at a time; the ones already there haven't changed, so only new ones are read.
+ */
+let nodeStyles = new WeakMap<HTMLElement, NodeStyle>();
+let fullBuildAt = -Infinity;
+
+// Only tiles at rest are remembered: one that is opening or closing restyles as it goes.
+const nodeStyleOf = (el: HTMLElement): NodeStyle => {
+  const cached = nodeStyles.get(el);
+  if (cached) return cached;
+  const fresh: NodeStyle = {};
+  if (el.closest<HTMLElement>('[data-focus]')?.dataset.focus === 'idle') nodeStyles.set(el, fresh);
+  return fresh;
+};
+const cachedBoxStyle = (el: HTMLElement): BoxStyle | null => {
+  const known = nodeStyleOf(el);
+  if (known.box === undefined) known.box = boxStyleOf(el);
+  return known.box;
+};
 
 const rebuildScene = () => {
+  const now = performance.now();
+  // Any tile off its resting state means styles are in motion: read everything again.
+  if (now - fullBuildAt > SCENE_TTL_MS || document.querySelector('[data-focus]:not([data-focus="idle"])')) {
+    nodeStyles = new WeakMap();
+    fullBuildAt = now;
+  }
   clipMemo.clear();
   behindMemo.clear();
   const behind: SceneEntry[] = [];
@@ -1086,14 +1116,14 @@ const rebuildScene = () => {
     if (!(host instanceof HTMLElement) || host.querySelector('[class*="originHeroCard"]')) return;
     [host, ...host.querySelectorAll<HTMLElement>('*')].forEach((el) => {
       if (el instanceof HTMLImageElement || el instanceof HTMLCanvasElement || el instanceof SVGElement) return;
-      const box = boxStyleOf(el);
+      const box = cachedBoxStyle(el);
       if (box) boxes.set(el, box);
     });
   });
   const texts = new Set<HTMLElement>();
   document.querySelectorAll<HTMLElement>(LIVE_DOM).forEach((host) => {
     [host, ...host.querySelectorAll<HTMLElement>('*')].forEach((el) => {
-      const box = boxStyleOf(el);
+      const box = cachedBoxStyle(el);
       if (box) boxes.set(el, box);
       if (hasOwnText(el)) texts.add(el);
     });
@@ -1102,11 +1132,12 @@ const rebuildScene = () => {
   // Backgrounds and pictures interleave, so paint them in document order.
   nodes.sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
   nodes.forEach((node) => {
-    const isBehind = paintsBehind(node);
+    const known = nodeStyleOf(node);
+    const isBehind = (known.behind ??= paintsBehind(node));
     (isBehind ? behind : front).push({
       node,
       tile: node.closest<HTMLElement>('[data-focus]'),
-      clips: clipCandidates(node),
+      clips: (known.clips ??= clipCandidates(node)),
       behind: isBehind,
       box: boxes.get(node),
       dom: node.closest(LIVE_DOM) != null,
@@ -1152,13 +1183,16 @@ const releaseScene = () => {
   if (scene.users > 0 || !scene.observer) return;
   scene.observer.disconnect();
   scene.observer = null;
+  scene.builtAt = -Infinity;
+  fullBuildAt = -Infinity;
   scene.entries = [];
   scene.card = null;
   scene.host = null;
 };
 
 const ensureScene = () => {
-  if (scene.dirty || performance.now() - scene.builtAt > SCENE_TTL_MS) rebuildScene();
+  const now = performance.now();
+  if (now - fullBuildAt > SCENE_TTL_MS || (scene.dirty && now - scene.builtAt > SCENE_MIN_GAP_MS)) rebuildScene();
 };
 
 // Quarter-pixel rounding for fingerprints: sub-pixel jitter shouldn't force a redraw.

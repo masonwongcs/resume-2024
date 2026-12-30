@@ -297,12 +297,26 @@ const getOffscreenObserver = (root: Element) => {
 
 const smoothstep = (t: number) => t * t * (3 - 2 * t);
 
+/**
+ * Last target handed to each spring. Setting a spring always builds a new animation,
+ * even when the target hasn't changed, and the proximity loop runs every frame, so a
+ * resting pointer would otherwise restart every spring on the cards around it.
+ */
+const springTargets = new WeakMap<MotionValue<number>, number>();
+
+const steer = (value: MotionValue<number>, next: number) => {
+  if (springTargets.get(value) === next) return;
+  springTargets.set(value, next);
+  value.set(next);
+};
+
 const setMotion = (value: MotionValue<number>, next: number, immediate?: boolean) => {
   if (immediate && typeof (value as MotionValue<number> & { jump?: (v: number) => void }).jump === 'function') {
     (value as MotionValue<number> & { jump: (v: number) => void }).jump(next);
+    springTargets.set(value, next);
     return;
   }
-  value.set(next);
+  steer(value, next);
 };
 
 const InfiniteCanvasItemComponent: React.FC<InfiniteCanvasItemProps> = ({
@@ -405,6 +419,8 @@ const InfiniteCanvasItemComponent: React.FC<InfiniteCanvasItemProps> = ({
   const isFocusingRef = useRef(isFocusing);
   isFocusingRef.current = isFocusing;
   const globeRef = useRef<HTMLDivElement>(null);
+  /** What the bend last wrote; reading it back from the element is slow */
+  const globePoseRef = useRef({ transform: '', opacity: '' });
   const canUseProximity = useRef(false);
   const isClusteredRef = useRef(isClusterHold);
   const proximityEnabledRef = useRef(proximityEnabled && !isFocusing);
@@ -441,8 +457,6 @@ const InfiniteCanvasItemComponent: React.FC<InfiniteCanvasItemProps> = ({
   const shadowY = useSpring(SHADOW_REST_Y, proximitySpringValues);
   const shadowOpacity = useSpring(SHADOW_REST_OPACITY, proximitySpringValues);
   const shadowScale = useSpring(SHADOW_REST_SCALE, proximitySpringValues);
-
-  const borderGlow = useTransform(proximity, (p) => String(p));
 
   useEffect(() => {
     layoutRef.current = { x, y, width, height };
@@ -521,11 +535,11 @@ const InfiniteCanvasItemComponent: React.FC<InfiniteCanvasItemProps> = ({
   useEffect(() => {
     if (isFocusing) {
       resetProximity(true);
-      rotateX.set(0);
-      rotateY.set(0);
-      imageX.set(0);
-      imageY.set(0);
-      shineOpacity.set(0);
+      steer(rotateX, 0);
+      steer(rotateY, 0);
+      steer(imageX, 0);
+      steer(imageY, 0);
+      steer(shineOpacity, 0);
       if (focusMode === 'focused' || focusMode === 'returning') {
         zIndex.set(1000);
       } else {
@@ -572,31 +586,31 @@ const InfiniteCanvasItemComponent: React.FC<InfiniteCanvasItemProps> = ({
 
       if (!proximityEngagedRef.current) setHot(true);
       proximityEngagedRef.current = true;
-      proximity.set(nextProximity);
-      scale.set(1 + nextProximity * (SCALE_ON_PROXIMITY - 1));
+      steer(proximity, nextProximity);
+      steer(scale, 1 + nextProximity * (SCALE_ON_PROXIMITY - 1));
 
       // Unit vector from center → pointer (stable when dx≈0, unlike atan2 flips)
       const dist = Math.max(distance, 1);
       const pull = nextProximity * MAGNET_STRENGTH;
       // While hovering, magnet fights the tilt (React Bits is rotate+scale only)
       if (isPointerOverRef.current) {
-        magnetX.set(0);
-        magnetY.set(0);
+        steer(magnetX, 0);
+        steer(magnetY, 0);
       } else {
-        magnetX.set((dx / dist) * pull);
-        magnetY.set((dy / dist) * pull);
+        steer(magnetX, (dx / dist) * pull);
+        steer(magnetY, (dy / dist) * pull);
       }
 
-      shadowX.set(isPointerOverRef.current ? 0 : (dx / dist) * pull * 0.2);
-      shadowY.set(SHADOW_REST_Y + nextProximity * 3);
-      shadowOpacity.set(SHADOW_REST_OPACITY + nextProximity * (SHADOW_MAX_OPACITY - SHADOW_REST_OPACITY));
-      shadowScale.set(SHADOW_REST_SCALE + nextProximity * (SHADOW_MAX_SCALE - SHADOW_REST_SCALE));
+      steer(shadowX, isPointerOverRef.current ? 0 : (dx / dist) * pull * 0.2);
+      steer(shadowY, SHADOW_REST_Y + nextProximity * 3);
+      steer(shadowOpacity, SHADOW_REST_OPACITY + nextProximity * (SHADOW_MAX_OPACITY - SHADOW_REST_OPACITY));
+      steer(shadowScale, SHADOW_REST_SCALE + nextProximity * (SHADOW_MAX_SCALE - SHADOW_REST_SCALE));
 
       if (!isPointerOverRef.current) {
-        shineOpacity.set(nextProximity * 0.55);
-        shineX.set(50 + (dx / (screenW / 2 || 1)) * 28);
-        shineY.set(50 + (dy / (screenH / 2 || 1)) * 28);
-        angle.set((Math.atan2(dx, -dy) * 180) / Math.PI);
+        steer(shineOpacity, nextProximity * 0.55);
+        steer(shineX, 50 + (dx / (screenW / 2 || 1)) * 28);
+        steer(shineY, 50 + (dy / (screenH / 2 || 1)) * 28);
+        steer(angle, (Math.atan2(dx, -dy) * 180) / Math.PI);
       }
 
       // Don't mutate z-index every frame — discrete steps reorder neighbors and look like bouncing
@@ -624,13 +638,15 @@ const InfiniteCanvasItemComponent: React.FC<InfiniteCanvasItemProps> = ({
     if (!el) return;
     // Offscreen cards are hidden; focus morphs measure the flat pose
     const flat = isFocusingRef.current || itemRef.current?.dataset.offscreen !== undefined;
+    if (flat && !globePoseRef.current.transform && !globePoseRef.current.opacity) return;
     const { x: contentX, y: contentY, width: w, height: h } = layoutRef.current;
     const center = contentToClient(contentX + w / 2, contentY + h / 2, view);
     const next = flat ? null : getGlobeStyle(center.x, center.y, view, bend);
     const transform = next?.transform ?? '';
     const opacity = next?.opacity ?? '';
-    if (el.style.transform !== transform) el.style.transform = transform;
-    if (el.style.opacity !== opacity) el.style.opacity = opacity;
+    const pose = globePoseRef.current;
+    if (pose.transform !== transform) el.style.transform = pose.transform = transform;
+    if (pose.opacity !== opacity) el.style.opacity = pose.opacity = opacity;
   }, []);
 
   useEffect(() => {
@@ -655,12 +671,12 @@ const InfiniteCanvasItemComponent: React.FC<InfiniteCanvasItemProps> = ({
   useEffect(() => {
     if (isClusterHold || !proximityEnabled || isFocusing) {
       isPointerOverRef.current = false;
-      rotateX.set(0);
-      rotateY.set(0);
-      angle.set(180);
-      imageX.set(0);
-      imageY.set(0);
-      shineOpacity.set(0);
+      steer(rotateX, 0);
+      steer(rotateY, 0);
+      steer(angle, 180);
+      steer(imageX, 0);
+      steer(imageY, 0);
+      steer(shineOpacity, 0);
     }
   }, [
     isClusterHold,
@@ -730,13 +746,13 @@ const InfiniteCanvasItemComponent: React.FC<InfiniteCanvasItemProps> = ({
       const halfW = rect.width / 2 || 1;
       const halfH = rect.height / 2 || 1;
 
-      rotateX.set((offsetY / halfH) * -ROTATE_AMPLITUDE);
-      rotateY.set((offsetX / halfW) * ROTATE_AMPLITUDE);
-      angle.set((Math.atan2(offsetX, -offsetY) * 180) / Math.PI);
-      shineX.set(((e.clientX - rect.left) / rect.width) * 100);
-      shineY.set(((e.clientY - rect.top) / rect.height) * 100);
-      imageX.set((offsetX / halfW) * -IMAGE_PARALLAX);
-      imageY.set((offsetY / halfH) * -IMAGE_PARALLAX);
+      steer(rotateX, (offsetY / halfH) * -ROTATE_AMPLITUDE);
+      steer(rotateY, (offsetX / halfW) * ROTATE_AMPLITUDE);
+      steer(angle, (Math.atan2(offsetX, -offsetY) * 180) / Math.PI);
+      steer(shineX, ((e.clientX - rect.left) / rect.width) * 100);
+      steer(shineY, ((e.clientY - rect.top) / rect.height) * 100);
+      steer(imageX, (offsetX / halfW) * -IMAGE_PARALLAX);
+      steer(imageY, (offsetY / halfH) * -IMAGE_PARALLAX);
     },
     [rotateX, rotateY, angle, shineX, shineY, imageX, imageY, isFocusing]
   );
@@ -749,9 +765,9 @@ const InfiniteCanvasItemComponent: React.FC<InfiniteCanvasItemProps> = ({
     // Likely to be opened next: have the full-size image ready
     window.clearTimeout(hoverLoadRef.current);
     hoverLoadRef.current = window.setTimeout(() => void preloadImage(heroSrc), HOVER_LOAD_MS);
-    magnetX.set(0);
-    magnetY.set(0);
-    shineOpacity.set(1);
+    steer(magnetX, 0);
+    steer(magnetY, 0);
+    steer(shineOpacity, 1);
     zIndex.set(baseZIndexRef.current + 50);
   }, [shineOpacity, isFocusing, zIndex, magnetX, magnetY, setHot, fireFlash, heroSrc]);
   useEffect(() => () => window.clearTimeout(hoverLoadRef.current), []);
@@ -760,12 +776,12 @@ const InfiniteCanvasItemComponent: React.FC<InfiniteCanvasItemProps> = ({
     window.clearTimeout(hoverLoadRef.current);
     isPointerOverRef.current = false;
     if (!proximityEngagedRef.current) setHot(false);
-    rotateX.set(0);
-    rotateY.set(0);
-    angle.set(180);
-    imageX.set(0);
-    imageY.set(0);
-    shineOpacity.set(proximity.get() * 0.55);
+    steer(rotateX, 0);
+    steer(rotateY, 0);
+    steer(angle, 180);
+    steer(imageX, 0);
+    steer(imageY, 0);
+    steer(shineOpacity, proximity.get() * 0.55);
     if (!isFocusing) {
       zIndex.set(baseZIndexRef.current);
     }
@@ -1047,11 +1063,17 @@ const InfiniteCanvasItemComponent: React.FC<InfiniteCanvasItemProps> = ({
           width: '100%',
           height: '100%',
           ['--tile-fit' as string]: work.tileFit,
-          ['--card-border-radius' as string]: `${cardBorderRadius}px`,
-          ['--card-border-gradiet-angle' as string]: borderGradientAngle,
-          ['--card-border-glow' as string]: borderGlow
+          ['--card-border-radius' as string]: `${cardBorderRadius}px`
         }}
       >
+        {/* A leaf element, so its per-frame values never restyle the card's contents */}
+        {!isTouchUi && (
+          <motion.div
+            className={styles.infiniteCanvasItemGlow}
+            aria-hidden
+            style={{ opacity: proximity, ['--card-border-gradiet-angle' as string]: borderGradientAngle }}
+          />
+        )}
         {customContentHostRef ? (
           <div
             ref={customContentHostRef}

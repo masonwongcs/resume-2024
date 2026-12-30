@@ -1,0 +1,196 @@
+// Painted for real, but in the page's own colour or at 1% opacity: `visibility: hidden`,
+// `opacity: 0` or an off-screen position would let the browser skip the drawing. So would
+// covering one sample with another, so they sit side by side. The fading is per sample:
+// on the whole group it would change how the browser combines the layers inside.
+$paper: #fffef0;
+$faint: linear-gradient(rgba($paper, 0.02), rgba($paper, 0.01));
+
+.warmup {
+  // The corner away from the coloured background glow, where the page is plain paper
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  width: 224px;
+  height: 32px;
+  overflow: hidden;
+  pointer-events: none;
+  contain: strict;
+  z-index: 1;
+
+  > * {
+    position: absolute;
+    top: 2px;
+    width: 28px;
+    height: 28px;
+
+    @for $i from 1 through 7 {
+      &:nth-child(#{$i}) {
+        left: ($i - 1) * 32px + 2px;
+      }
+    }
+  }
+}
+
+// Its own layer, turned in 3D like a card while the canvas is dragged
+.tilted {
+  transform: perspective(900px) rotateX(3deg) rotateY(3deg);
+  will-change: transform;
+
+  canvas {
+    display: block;
+    width: 24px;
+    height: 14px;
+    background: $paper;
+    opacity: 0.01;
+  }
+}
+
+// A miniature hovered card. Mirrors InfiniteCanvasItem.module.scss
+.card {
+  border: 0.5px solid transparent;
+  border-radius: 6px;
+  overflow: hidden;
+  transform: perspective(900px) rotateX(3deg) rotateY(3deg);
+  will-change: transform, opacity;
+
+  @media (hover: none), (pointer: coarse) {
+    display: none;
+  }
+
+  > * {
+    position: absolute;
+    inset: 0;
+  }
+}
+
+.image {
+  width: 100%;
+  height: 100%;
+  opacity: 0.01;
+  transform: scale(1.08);
+  will-change: transform, opacity;
+}
+
+.glow {
+  border: inherit;
+  border-radius: 5.5px;
+  opacity: 0.02;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.85), transparent 25%) border-box;
+  mask:
+    linear-gradient(#000 0 0) padding-box exclude,
+    linear-gradient(#000 0 0);
+}
+
+.shine {
+  border-radius: inherit;
+  background: radial-gradient(ellipse 150% 150% at 50% 50%, rgba(255, 255, 255, 0.14), transparent 70%);
+}
+
+// The same, as its own layer and as part of the card's
+.shineLayer {
+  composes: shine;
+  opacity: 0.02;
+  transform: rotate(20deg);
+  will-change: transform, opacity;
+}
+
+.shineFlat {
+  composes: shine;
+  opacity: 0.02;
+}
+
+.shineSquare {
+  composes: shineFlat;
+  border-radius: 0;
+}
+
+// .infiniteCanvasItemFlash
+.flash {
+  border-radius: 50%;
+  opacity: 0.02;
+  mix-blend-mode: screen;
+  background: radial-gradient(
+    circle,
+    #fff 0 9%,
+    rgba(255, 255, 255, 0.92) 16%,
+    rgba(214, 232, 255, 0.55) 32%,
+    rgba(190, 215, 255, 0.18) 52%,
+    transparent 70%
+  );
+}
+
+// One faded layer on its own inside rounded corners
+.corner {
+  border-radius: 6px;
+  overflow: hidden;
+  transform: perspective(900px) rotateX(3deg) rotateY(3deg);
+  will-change: transform;
+
+  > * {
+    height: 100%;
+    // Not a plain colour: that would skip the texture this is here for
+    background: $faint;
+    opacity: 0.5;
+    transform: scale(1.08);
+    will-change: transform, opacity;
+  }
+}
+
+// Cards further back in Cover Flow
+.dimmed {
+  composes: tilted;
+  background: $faint;
+  filter: brightness(0.995);
+}
+
+// Cutout art: shadows in the shape of the picture, landing between pixels. Each range of
+// blur sizes is a program of its own.
+.cutout {
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.01)) drop-shadow(0 1px 2px rgba(0, 0, 0, 0.01))
+    drop-shadow(0 2px 4px rgba(0, 0, 0, 0.01));
+
+  img {
+    display: block;
+    width: 20.3px;
+    height: 14.3px;
+    opacity: 0.02;
+    transform: translate(3.4px, 3.4px) rotate(1deg);
+  }
+}
+
+// Drawn faces: vector art, text and gradients inside a card's rounded corners
+.content {
+  border-radius: 6px;
+  overflow: hidden;
+  font-size: 10px;
+  line-height: 1;
+  color: #fffdee;
+
+  i {
+    position: absolute;
+    inset: 2px;
+    border-radius: 3px;
+    background: $faint;
+  }
+
+  img {
+    position: absolute;
+    right: 0;
+    width: 12px;
+    height: 9px;
+    border-radius: 2px;
+  }
+
+  svg {
+    position: absolute;
+    width: 24px;
+    height: 16px;
+  }
+
+  b {
+    display: inline-block;
+    font-size: 20px;
+    transform: rotate(8deg);
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.01);
+  }
+}

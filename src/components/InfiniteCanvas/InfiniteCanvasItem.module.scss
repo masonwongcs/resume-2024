@@ -76,8 +76,6 @@
 
   .infiniteCanvasItemInner {
     --card-border-width: 0.125vw;
-    --card-border-gradiet-angle: 135deg;
-    --card-border-glow: 0;
     position: relative;
     width: 100%;
     height: 100%;
@@ -118,32 +116,31 @@
         transform-style: preserve-3d;
       }
     }
+  }
 
-    &:before {
-      content: '';
-      position: absolute;
-      inset: 0;
-      border: inherit;
-      border-radius: calc(var(--card-border-radius) - var(--card-border-width));
-      background: linear-gradient(
-          var(--card-border-gradiet-angle),
-          rgba(255, 255, 255, 0.85),
-          transparent,
-          transparent,
-          transparent,
-          transparent
-        )
-        border-box;
-      mask:
-        conic-gradient(#000 0 0) padding-box exclude,
-        conic-gradient(#000 0 0);
-      pointer-events: none;
-      z-index: 3;
-      opacity: var(--card-border-glow);
+  .infiniteCanvasItemGlow {
+    --card-border-gradiet-angle: 135deg;
+    position: absolute;
+    inset: 0;
+    border: inherit;
+    border-radius: calc(var(--card-border-radius) - var(--card-border-width));
+    // Few stops, and no conic gradient for the solid mask: both would need GPU programs
+    // of their own, compiled on the first hover (see ShaderWarmup)
+    background: linear-gradient(var(--card-border-gradiet-angle), rgba(255, 255, 255, 0.85), transparent 25%) border-box;
+    mask:
+      linear-gradient(#000 0 0) padding-box exclude,
+      linear-gradient(#000 0 0);
+    pointer-events: none;
+    z-index: 3;
+  }
 
-      @media (hover: none), (pointer: coarse) {
-        display: none;
-      }
+  // Hover-only decoration: invisible unless the pointer is near, but a transparent
+  // layer on every card is still sorted and composited each frame
+  &:not([data-hot]) {
+    .infiniteCanvasItemGlow,
+    .infiniteCanvasItemShadow,
+    .infiniteCanvasItemShine {
+      display: none;
     }
   }
 
@@ -338,6 +335,7 @@
   // Cutout: a transparent object on the canvas — no card, border, glare or card shadow
   &[data-tile='cutout'] {
     .infiniteCanvasItemBackground,
+    .infiniteCanvasItemGlow,
     .infiniteCanvasItemShine {
       display: none;
     }
@@ -356,10 +354,6 @@
       // Work.tileFit. The `scale` property, so it stacks with Motion's transform
       scale: var(--tile-fit, 1);
       transition: scale 0.3s ease-out;
-
-      &:before {
-        display: none;
-      }
     }
 
     // Back to the exported size as it opens: the focus hero takes over at that size
