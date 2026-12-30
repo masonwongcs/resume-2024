@@ -30,6 +30,7 @@ import {
 import { useVisibleGridItems } from './grid/useVisibleGridItems';
 import { useIntroSequence } from './intro/useIntroSequence';
 import { InfiniteCanvasItem } from './InfiniteCanvasItem';
+import { ShaderWarmup } from './ShaderWarmup';
 import type {
   CustomCardConfig,
   FocusPhase,
@@ -654,6 +655,29 @@ const InfiniteCanvas: React.FC<InfiniteCanvasProps> = ({
     setOriginPortraitUp(false);
   }, [focusedIsOriginCard, isFocusSettled, focusPhase, originSwipeSlot, setOriginPortraitUp]);
 
+  // Panning re-renders this component at every cell crossing. Reusing the same element
+  // lets the memoised tile skip its custom face (Cover Flow is a heavy one).
+  const handleItemClickRef = useRef(focus.handleItemClick);
+  handleItemClickRef.current = focus.handleItemClick;
+  const customFacesRef = useRef(new Map<string, { key: string; card: CustomCardConfig; work: Work; face: React.ReactNode }>());
+  const getCustomFace = (card: CustomCardConfig, id: string, work: Work, active: boolean, inFocus: boolean) => {
+    if (!card.render) return undefined;
+    const key = `${cellWidth}|${cellHeight}|${active}|${inFocus}`;
+    const cached = customFacesRef.current.get(id);
+    if (cached && cached.key === key && cached.card === card && cached.work === work) return cached.face;
+    const face = card.render({
+      width: cellWidth,
+      height: cellHeight,
+      active,
+      onActivate: () => handleItemClickRef.current(id, work),
+      inFocus
+    });
+    // Seats left behind by a long pan; the ones on screen are simply rendered again
+    if (customFacesRef.current.size > 60) customFacesRef.current.clear();
+    customFacesRef.current.set(id, { key, card, work, face });
+    return face;
+  };
+
   const getPosition = useCallback(
     (item: GridItem & { x: number; y: number }) => getItemPosition(item, cellMetrics),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -683,6 +707,7 @@ const InfiniteCanvas: React.FC<InfiniteCanvasProps> = ({
       onTouchCancel={isInteractionLocked ? undefined : camera.handleTouchEnd}
       style={{ pointerEvents: intro.isClusterHold ? 'none' : undefined }}
     >
+      <ShaderWarmup />
       <div
         ref={innerContainerRef}
         className={styles.infiniteCanvasItemWrapper}
@@ -786,16 +811,15 @@ const InfiniteCanvas: React.FC<InfiniteCanvasProps> = ({
             const customCard =
               (item.customCardId != null ? customCardById.get(item.customCardId) : undefined) ??
               customCardByWorkKey.get(getWorkKey(item.work));
-            const customFace =
-              customCard?.render != null
-                ? customCard.render({
-                    width: cellWidth,
-                    height: cellHeight,
-                    active: !intro.isClusterHold || intro.shouldSpread,
-                    onActivate: () => focus.handleItemClick(item.id, item.work),
-                    inFocus: focusedId === item.id && isFocusSettled
-                  })
-                : undefined;
+            const customFace = customCard
+              ? getCustomFace(
+                  customCard,
+                  item.id,
+                  item.work,
+                  !intro.isClusterHold || intro.shouldSpread,
+                  focusedId === item.id && isFocusSettled
+                )
+              : undefined;
 
             return (
               <InfiniteCanvasItem
